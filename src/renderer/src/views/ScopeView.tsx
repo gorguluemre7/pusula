@@ -1,9 +1,11 @@
 import { CalendarDays, Columns3, List as ListIcon } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import type { TaskFilterInput } from '../../../core/schemas'
 import type { HierarchyList, HierarchyWorkspace } from '../../../core/types'
 import { api, useAllStatuses, useTags, useTasks, useUsers, useViewSettings, queryClient } from '../lib/api'
 import { TaskTable } from './list/TaskTable'
+import { Board } from './board/Board'
+import { Calendar } from './calendar/Calendar'
 import { Toolbar } from './list/Toolbar'
 import { DEFAULT_VIEW, toTaskFilter, type ViewSettings } from './list/viewSettings'
 
@@ -45,8 +47,6 @@ interface Props {
   tree: HierarchyWorkspace[]
   kind: ScopeKind
   id: string
-  /** Pano ve takvim görünümleri (d aşaması) buradan beslenir */
-  renderAlt?: (tab: Exclude<ViewTab, 'list'>, ctx: AltViewContext) => ReactNode
 }
 
 export interface AltViewContext {
@@ -56,7 +56,7 @@ export interface AltViewContext {
   spaceId: string
 }
 
-export function ScopeView({ tree, kind, id, renderAlt }: Props) {
+export function ScopeView({ tree, kind, id }: Props) {
   const scope = useMemo(() => resolveScope(tree, kind, id), [tree, kind, id])
   const lists = useMemo(() => listMap(tree), [tree])
   const { data: view = DEFAULT_VIEW } = useViewSettings<ViewSettings>(id, 'list', DEFAULT_VIEW)
@@ -69,7 +69,9 @@ export function ScopeView({ tree, kind, id, renderAlt }: Props) {
 
   const scopeStatuses = useMemo(() => statuses.filter((s) => scope?.listIds.includes(s.listId)), [statuses, scope])
   const filter = useMemo(() => (scope ? toTaskFilter(view, scope.filter, scopeStatuses, text) : {}), [scope, view, scopeStatuses, text])
-  const { data: tasks = [], isLoading } = useTasks(filter, !!scope)
+  // Pano tamamlanan sütununu da gösterir
+  const boardFilter = useMemo(() => (tab === 'board' && !filter.statusIds?.length ? { ...filter, includeDone: true } : filter), [tab, filter])
+  const { data: tasks = [], isLoading } = useTasks(boardFilter, !!scope && tab !== 'calendar')
 
   if (!scope) return <div className="p-10 text-slate-400">Bu öğe bulunamadı. Silinmiş olabilir.</div>
 
@@ -116,7 +118,11 @@ export function ScopeView({ tree, kind, id, renderAlt }: Props) {
         <Toolbar view={view} onChange={saveView} text={text} onText={setText} statuses={scopeStatuses} users={users} tags={tags} hideGroup={tab !== 'list'} />
       </div>
       <div className="flex-1 overflow-auto px-6 pb-24">
-        {tab === 'list' || !renderAlt ? (
+        {tab === 'board' ? (
+          <Board tasks={tasks} statuses={statuses} users={users} lists={lists} listIds={scope.listIds} singleListId={singleListId} showList={kind !== 'list'} />
+        ) : tab === 'calendar' ? (
+          <Calendar scopeId={id} filter={filter} listIds={scope.listIds} singleListId={singleListId} statuses={scopeStatuses} users={users} />
+        ) : (
           isLoading ? null : (
             <TaskTable
               tasks={tasks}
@@ -130,8 +136,6 @@ export function ScopeView({ tree, kind, id, renderAlt }: Props) {
               emptyText={text ? 'Aramayla eşleşen görev yok' : 'Bu kapsamda henüz görev yok'}
             />
           )
-        ) : (
-          renderAlt(tab, { filter, view, singleListId, spaceId: scope.spaceId })
         )}
       </div>
     </div>

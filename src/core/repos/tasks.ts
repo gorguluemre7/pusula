@@ -64,6 +64,8 @@ interface SummaryRow {
   checklistDone: number
   timeSpentSec: number
   isRecurring: number
+  commentCount: number
+  attachmentCount: number
 }
 
 const BASE_FROM = `FROM tasks t
@@ -88,7 +90,9 @@ const SUMMARY_COLS = `t.id, t.num, t.list_id AS listId, t.parent_id AS parentId,
   (SELECT COUNT(*) FROM checklist_items ci WHERE ci.task_id = t.id AND ci.done = 1) AS checklistDone,
   (SELECT COALESCE(SUM(COALESCE(te.duration_sec, CAST((julianday('now') - julianday(te.started_at)) * 86400 AS INTEGER))), 0)
      FROM time_entries te WHERE te.task_id = t.id) AS timeSpentSec,
-  t.recurrence IS NOT NULL AS isRecurring`
+  t.recurrence IS NOT NULL AS isRecurring,
+  (SELECT COUNT(*) FROM comments cm WHERE cm.task_id = t.id) AS commentCount,
+  (SELECT COUNT(*) FROM attachments at WHERE at.task_id = t.id) AS attachmentCount`
 
 const SORTS: Record<string, (dir: string) => string> = {
   position: (d) => `t.position ${d}`,
@@ -280,7 +284,9 @@ export function createTaskRepo(ctx: Ctx) {
       hasDescription: !!r.hasDescription,
       timeSpentSec: r.timeSpentSec,
       customValues: cvMap.get(r.id) ?? {},
-      isRecurring: !!r.isRecurring
+      isRecurring: !!r.isRecurring,
+      commentCount: r.commentCount,
+      attachmentCount: r.attachmentCount
     }))
   }
 

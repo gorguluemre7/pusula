@@ -114,6 +114,8 @@ export interface TaskSummary {
   /** Özel alan değerleri: alan kimliği → değer */
   customValues: Record<string, unknown>
   isRecurring: boolean
+  commentCount: number
+  attachmentCount: number
 }
 
 export interface ChecklistItem {
