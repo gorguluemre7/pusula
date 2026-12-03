@@ -1,0 +1,175 @@
+import { z } from 'zod'
+
+// ---------- Ortak ----------
+export const SOURCES = ['app', 'mcp', 'cli'] as const
+export type Source = (typeof SOURCES)[number]
+
+export const STATUS_TYPES = ['open', 'active', 'review', 'done'] as const
+export type StatusType = (typeof STATUS_TYPES)[number]
+
+/** 1 = Acil, 2 = Yüksek, 3 = Normal, 4 = Düşük, null = yok */
+export type Priority = 1 | 2 | 3 | 4
+
+const id = z.string().min(1)
+const name = z.string().trim().min(1, 'Ad boş olamaz').max(200)
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Renk #RRGGBB biçiminde olmalı')
+/** Yerel tarih: YYYY-MM-DD veya YYYY-MM-DDTHH:mm */
+export const localDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'Tarih YYYY-MM-DD veya YYYY-MM-DDTHH:mm olmalı')
+const priority = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
+
+// ---------- Hiyerarşi ----------
+export const WorkspaceCreate = z.object({ name })
+export const WorkspaceUpdate = z.object({ name: name.optional(), position: z.number().optional() })
+
+export const SpaceCreate = z.object({
+  workspaceId: id.optional(),
+  name,
+  color: color.optional(),
+  icon: z.string().max(40).optional()
+})
+export const SpaceUpdate = z.object({
+  name: name.optional(),
+  color: color.nullable().optional(),
+  icon: z.string().max(40).nullable().optional(),
+  position: z.number().optional()
+})
+
+export const FolderCreate = z.object({ spaceId: id, name, color: color.optional() })
+export const FolderUpdate = z.object({
+  name: name.optional(),
+  color: color.nullable().optional(),
+  spaceId: id.optional(),
+  position: z.number().optional()
+})
+
+export const StatusInput = z.object({
+  name,
+  color,
+  type: z.enum(STATUS_TYPES)
+})
+
+export const ListCreate = z.object({
+  spaceId: id,
+  folderId: id.nullable().optional(),
+  name,
+  color: color.optional(),
+  description: z.string().optional(),
+  /** Verilmezse varsayılan durumlar kullanılır */
+  statuses: z.array(StatusInput).min(1).optional()
+})
+export const ListUpdate = z.object({
+  name: name.optional(),
+  color: color.nullable().optional(),
+  description: z.string().optional(),
+  spaceId: id.optional(),
+  folderId: id.nullable().optional(),
+  position: z.number().optional()
+})
+
+export const StatusUpdate = z.object({
+  name: name.optional(),
+  color: color.optional(),
+  type: z.enum(STATUS_TYPES).optional(),
+  position: z.number().optional()
+})
+
+// ---------- Kişiler & etiketler ----------
+export const UserCreate = z.object({ name, email: z.string().email().optional(), color: color.optional() })
+export const UserUpdate = z.object({
+  name: name.optional(),
+  email: z.string().email().nullable().optional(),
+  color: color.optional()
+})
+
+export const TagCreate = z.object({ spaceId: id, name: name.max(60), color: color.optional() })
+export const TagUpdate = z.object({ name: name.max(60).optional(), color: color.optional() })
+
+// ---------- Görevler ----------
+export const TaskCreate = z.object({
+  listId: id,
+  parentId: id.nullable().optional(),
+  title: z.string().trim().min(1, 'Başlık boş olamaz').max(500),
+  description: z.string().optional(),
+  /** Durum kimliği veya adı. Verilmezse listenin ilk durumu. */
+  status: z.string().optional(),
+  priority: priority.nullable().optional(),
+  startDate: localDate.nullable().optional(),
+  dueDate: localDate.nullable().optional(),
+  estimateMin: z.number().int().min(0).nullable().optional(),
+  assigneeIds: z.array(id).optional(),
+  /** Etiket adları; Alan içinde yoksa oluşturulur */
+  tags: z.array(z.string().trim().min(1).max(60)).optional(),
+  /** Sona eklemek için boş bırak */
+  position: z.number().optional()
+})
+export type TaskCreateInput = z.input<typeof TaskCreate>
+
+export const TaskUpdate = z.object({
+  title: z.string().trim().min(1).max(500).optional(),
+  description: z.string().optional(),
+  status: z.string().optional(),
+  priority: priority.nullable().optional(),
+  startDate: localDate.nullable().optional(),
+  dueDate: localDate.nullable().optional(),
+  estimateMin: z.number().int().min(0).nullable().optional(),
+  assigneeIds: z.array(id).optional(),
+  tags: z.array(z.string().trim().min(1).max(60)).optional(),
+  position: z.number().optional()
+})
+export type TaskUpdateInput = z.input<typeof TaskUpdate>
+
+export const TaskMove = z.object({
+  listId: id.optional(),
+  /** null = üst seviyeye taşı */
+  parentId: id.nullable().optional(),
+  status: z.string().optional(),
+  position: z.number().optional()
+})
+export type TaskMoveInput = z.input<typeof TaskMove>
+
+export const TaskSortField = z.enum(['position', 'dueDate', 'priority', 'title', 'createdAt', 'updatedAt', 'status'])
+export const TaskFilter = z.object({
+  listId: id.optional(),
+  folderId: id.optional(),
+  spaceId: id.optional(),
+  /** undefined = yalnız üst görevler, null da aynı; 'all' = alt görevler dahil, id = o görevin alt görevleri */
+  parentId: z.union([id, z.null(), z.literal('all')]).optional(),
+  text: z.string().optional(),
+  statusIds: z.array(id).optional(),
+  statusTypes: z.array(z.enum(STATUS_TYPES)).optional(),
+  /** Tamamlananları dahil et (varsayılan: true) */
+  includeDone: z.boolean().optional(),
+  priorities: z.array(z.union([priority, z.null()])).optional(),
+  assigneeIds: z.array(id).optional(),
+  tagIds: z.array(id).optional(),
+  dueFrom: localDate.optional(),
+  dueTo: localDate.optional(),
+  /** Bitiş tarihi olmayanlar */
+  noDueDate: z.boolean().optional(),
+  sort: TaskSortField.optional(),
+  sortDir: z.enum(['asc', 'desc']).optional(),
+  limit: z.number().int().min(1).max(5000).optional(),
+  offset: z.number().int().min(0).optional()
+})
+export type TaskFilterInput = z.input<typeof TaskFilter>
+
+// ---------- Diğer ----------
+export const ChecklistAdd = z.object({ taskId: id, text: z.string().trim().min(1).max(500) })
+export const ChecklistUpdate = z.object({
+  text: z.string().trim().min(1).max(500).optional(),
+  done: z.boolean().optional(),
+  position: z.number().optional()
+})
+export const CommentAdd = z.object({ taskId: id, body: z.string().trim().min(1) })
+
+/** Zod hatasını okunur Türkçe mesaja çevirir */
+export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const r = schema.safeParse(value)
+  if (r.success) return r.data
+  const msg = r.error.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ')
+  const err = new Error(`Geçersiz veri — ${msg}`)
+  err.name = 'ValidationError'
+  throw err
+}

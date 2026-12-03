@@ -1,0 +1,67 @@
+import { createCtx } from './context'
+import { openDatabase, type DB } from './db/connection'
+import { dbPath } from './paths'
+import {
+  createFolderRepo,
+  createHierarchyRepo,
+  createListRepo,
+  createSpaceRepo,
+  createStatusRepo,
+  createWorkspaceRepo
+} from './repos/hierarchy'
+import {
+  createActivityRepo,
+  createChecklistRepo,
+  createCommentRepo,
+  createDependencyRepo,
+  createSettingsRepo,
+  createTagRepo,
+  createTrashRepo,
+  createUserRepo
+} from './repos/misc'
+import { createTaskRepo } from './repos/tasks'
+import type { Source } from './schemas'
+
+export function createCore(db: DB, source: Source = 'app') {
+  const ctx = createCtx(db, source)
+  return {
+    workspaces: createWorkspaceRepo(ctx),
+    spaces: createSpaceRepo(ctx),
+    folders: createFolderRepo(ctx),
+    lists: createListRepo(ctx),
+    statuses: createStatusRepo(ctx),
+    hierarchy: createHierarchyRepo(ctx),
+    tasks: createTaskRepo(ctx),
+    users: createUserRepo(ctx),
+    tags: createTagRepo(ctx),
+    checklist: createChecklistRepo(ctx),
+    comments: createCommentRepo(ctx),
+    dependencies: createDependencyRepo(ctx),
+    activity: createActivityRepo(ctx),
+    settings: createSettingsRepo(ctx),
+    trash: createTrashRepo(ctx)
+  }
+}
+
+export type Core = ReturnType<typeof createCore>
+
+/** İlk açılışta varsayılan kullanıcı, çalışma alanı, Alan ve liste oluşturur. */
+export function seedIfEmpty(core: Core): void {
+  if (!core.users.me()) core.users.create({ name: 'Ben' }, { isMe: true })
+  if (core.workspaces.list().length === 0) {
+    const ws = core.workspaces.create({ name: 'Çalışma Alanım' })
+    const space = core.spaces.create({ workspaceId: ws.id, name: 'Genel', color: '#0d9488' })
+    core.lists.create({ spaceId: space.id, name: 'Görevler' })
+  }
+}
+
+/** Veritabanını açar, migration ve ilk verileri uygular. Uygulama, MCP ve CLI ortak kullanır. */
+export function openCore(source: Source, file: string = dbPath()): { db: DB; core: Core } {
+  const db = openDatabase(file)
+  const core = createCore(db, source)
+  // IMMEDIATE: uygulama ve MCP aynı anda ilk kez açılırsa çift kayıt oluşmasın
+  db.transaction(() => seedIfEmpty(core)).immediate()
+  return { db, core }
+}
+
+export type { DB }

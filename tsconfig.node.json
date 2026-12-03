@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023"] },
+  "include": ["src/core/**/*", "src/main/**/*", "src/preload/**/*", "src/mcp/**/*", "src/cli/**/*", "tests/**/*", "electron.vite.config.mts", "vitest.config.mts"]
+}

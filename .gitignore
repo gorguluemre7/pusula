@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+release/
+*.log
+.vite/
+coverage/
+*.db
+*.db-wal
+*.db-shm
