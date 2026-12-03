@@ -29,8 +29,8 @@ export function integrationPaths() {
   const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'out')
   return {
     exe: process.execPath,
-    mcpScript: join(base, 'mcp', 'index.js'),
-    cliScript: join(base, 'cli', 'index.js'),
+    mcpScript: join(base, 'node', 'mcp.js'),
+    cliScript: join(base, 'node', 'cli.js'),
     binDir: app.isPackaged ? join(process.resourcesPath, 'bin') : join(app.getAppPath(), 'resources', 'bin')
   }
 }
@@ -75,6 +75,14 @@ export function registerIpc(core: Core, info: { version: string; db: DB; resourc
   })
   ipcMain.handle('app:showInFolder', (_e, p: string) => shell.showItemInFolder(resolve(p)))
   ipcMain.handle('app:integration', () => ({ ...integrationPaths(), dbPath: dbPath(), dataDir: dataDir() }))
+  // CLI klasörünü kullanıcı PATH'ine ekler (yalnız kurulu sürümde anlamlı)
+  ipcMain.handle('app:addToPath', async () => {
+    const { binDir } = integrationPaths()
+    const { execFileSync } = await import('node:child_process')
+    const ps = `$d='${binDir.replace(/'/g, "''")}'; $p=[Environment]::GetEnvironmentVariable('Path','User'); if (-not $p) { $p='' }; if (($p -split ';') -notcontains $d) { [Environment]::SetEnvironmentVariable('Path', ($p.TrimEnd(';') + ';' + $d).TrimStart(';'), 'User'); 'eklendi' } else { 'zaten' }`
+    return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8' }).trim()
+  })
+  ipcMain.handle('app:isPackaged', () => app.isPackaged)
   ipcMain.handle('app:copy', (_e, text: string) => clipboard.writeText(String(text)))
   ipcMain.handle('app:getAutoStart', () => app.getLoginItemSettings().openAtLogin)
   ipcMain.handle('app:setAutoStart', (_e, on: boolean) => app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }))

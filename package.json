@@ -9,18 +9,21 @@
   "license": "UNLICENSED",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && node scripts/build-node.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "dist": "npm run build && electron-builder --win --x64"
+    "dist": "npm run build && electron-builder --win --x64",
+    "cli": "node out/node/cli.js",
+    "icons": "node scripts/make-icon.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "@types/better-sqlite3": "^9.6.0",
@@ -28,6 +31,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "commander": "^14.0.3",
     "date-fns": "^4.4.0",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",

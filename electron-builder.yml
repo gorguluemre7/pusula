@@ -1,0 +1,51 @@
+appId: com.pusula.app
+productName: PUSULA
+copyright: PUSULA
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - package.json
+asar: true
+asarUnpack:
+  - node_modules/better-sqlite3/**
+extraResources:
+  # MCP sunucusu ve CLI: kurulu exe ile ELECTRON_RUN_AS_NODE=1 altında çalışır (asar dışında)
+  - from: out/node
+    to: node
+  - from: node_modules/better-sqlite3
+    to: node/node_modules/better-sqlite3
+    filter:
+      - package.json
+      - LICENSE
+      - lib/**
+      - prebuilds/win32-x64.node
+  - from: resources/bin
+    to: bin
+  - from: resources
+    to: .
+    filter:
+      - icon.png
+      - tray.png
+      - tray@2x.png
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: resources/icon.ico
+  executableName: PUSULA
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: PUSULA
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
+  deleteAppDataOnUninstall: false
+  artifactName: PUSULA-Setup-${version}.exe
+npmRebuild: false

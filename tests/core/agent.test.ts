@@ -41,6 +41,17 @@ describe('ajan kuyruğu', () => {
     expect(core.agent.queue().map((t) => t.id)).toEqual([plan.id])
   })
 
+  it('üst görevi bir bağımlılığı bekliyorsa alt görevleri de bekler', () => {
+    const { core, listId, agentId } = agentSetup()
+    const first = core.tasks.create({ listId, title: 'Önce', assigneeIds: [agentId] })
+    const second = core.tasks.create({ listId, title: 'Sonra', assigneeIds: [agentId] })
+    const sub = core.tasks.create({ listId, parentId: second.id, title: 'Sonra/alt', assigneeIds: [agentId] })
+    core.dependencies.add(second.id, first.id)
+    expect(core.agent.queue().map((t) => t.id)).toEqual([first.id])
+    core.tasks.update(first.id, { status: 'done' })
+    expect(core.agent.queue().map((t) => t.id)).toEqual([sub.id])
+  })
+
   it('claim görevi alır, durumu "Devam ediyor" yapar, talimata belgeleri ve proje klasörünü ekler', () => {
     const { core, listId, agentId } = agentSetup()
     core.lists.update(listId, { workdir: 'E:\\Projeler\\site' })
@@ -127,6 +138,9 @@ describe('ajan kuyruğu', () => {
     core.agent.cancel(core.agent.claim()!.run.id)
     expect(core.tasks.get(t.id).status.type).toBe('open')
     expect(core.agent.active()).toHaveLength(0)
+    // durdurulan iş hemen yeniden kuyruğa girmez
+    expect(core.tasks.get(t.id).assigneeIds).not.toContain(agentId)
+    expect(core.agent.queue()).toHaveLength(0)
   })
 
   it('iki bağlantı aynı anda claim etse bile görev bir kez alınır', () => {

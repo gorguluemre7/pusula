@@ -27,6 +27,8 @@ export interface PusulaApi {
     openExternal(url: string): Promise<void>
     pathForFile(file: File): string
     integration(): Promise<{ exe: string; mcpScript: string; cliScript: string; binDir: string; dbPath: string; dataDir: string }>
+    addToPath(): Promise<string>
+    isPackaged(): Promise<boolean>
     copy(text: string): Promise<void>
     getAutoStart(): Promise<boolean>
     setAutoStart(on: boolean): Promise<void>

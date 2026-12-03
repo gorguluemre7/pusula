@@ -171,6 +171,9 @@ export function createAgentRepo(ctx: Ctx) {
                            WHERE d.task_id = t.id AND bt.deleted_at IS NULL AND bs.type <> 'done')
            AND NOT EXISTS (SELECT 1 FROM tasks c JOIN statuses cs ON cs.id = c.status_id
                            WHERE c.parent_id = t.id AND c.deleted_at IS NULL AND cs.type <> 'done')
+           -- üst görevi bir bağımlılığı bekliyorsa alt görevleri de bekler
+           AND NOT EXISTS (SELECT 1 FROM task_dependencies pd JOIN tasks pbt ON pbt.id = pd.depends_on_id JOIN statuses pbs ON pbs.id = pbt.status_id
+                           WHERE pd.task_id = t.parent_id AND pbt.deleted_at IS NULL AND pbs.type <> 'done')
            ${where.length ? 'AND ' + where.join(' AND ') : ''}
          ORDER BY t.priority IS NULL, t.priority, t.due_date IS NULL, t.due_date, sp.position, l.position, t.position, t.num
          LIMIT ?`
@@ -327,8 +330,11 @@ export function createAgentRepo(ctx: Ctx) {
       ctx.tx(() => {
         const r = requireRunning(runId)
         db.prepare("UPDATE agent_runs SET status = 'cancelled', ended_at = ? WHERE id = ?").run(nowIso(), runId)
+        // Durdurulan iş hemen yeniden alınmasın: ajan ataması kaldırılır, kullanıcı yeniden atayabilir
         const open = statusOfType(tasks.summary(r.taskId).listId, 'open')
-        if (open) tasks.update(r.taskId, { status: open.id })
+        const agent = agentUser()
+        tasks.update(r.taskId, { ...(open ? { status: open.id } : {}), ...(agent ? { removeAssigneeIds: [agent.id] } : {}) })
+        ctx.log({ taskId: r.taskId, entityType: 'agent', entityId: runId, action: 'agent_cancelled' })
         return getRun(runId)
       }),
     runs: (taskRef: string | number): AgentRun[] =>

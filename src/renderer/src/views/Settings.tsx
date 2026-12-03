@@ -251,7 +251,20 @@ function Claude() {
         </p>
         <div className="mt-4 space-y-2">
           <div className="flex items-center gap-1.5 text-[12px] font-medium text-slate-500">
-            <Terminal size={13} /> Komut satırı (PATH’e eklemek için klasör: <code className="font-normal">{p.binDir}</code>)
+            <Terminal size={13} /> Komut satırı <code className="font-normal">{p.binDir}</code>
+            <button
+              onClick={async () => {
+                try {
+                  const r = await window.pusula.app.addToPath()
+                  toast(r === 'zaten' ? 'Zaten PATH’te' : 'PATH’e eklendi — yeni açılan terminallerde “pusula” komutu çalışır')
+                } catch (e) {
+                  toast((e as Error).message, { tone: 'error' })
+                }
+              }}
+              className="ml-auto rounded-md border border-slate-200 px-2 py-0.5 font-normal text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              PATH’e ekle
+            </button>
           </div>
           <CodeBlock code={`pusula agent run              # kuyruğu sürekli işle\npusula agent run --once       # sadece sıradaki işi yap\npusula agent queue            # kuyruğu göster\npusula task add "Başlık" --list Görevler --due yarın --assign "Claude Code"`} />
         </div>
