@@ -185,12 +185,12 @@ export function TaskTable({ tasks, groupBy, statuses, users, lists, singleListId
                 <span className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white" style={{ background: group.color }}>
                   {group.label}
                 </span>
-              ) : groupBy !== 'none' ? (
+              ) : (
                 <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
                   {group.icon}
                   {group.label}
                 </span>
-              ) : null}
+              )}
               <span className="text-xs text-slate-400">{items.length}</span>
             </div>
             )}
