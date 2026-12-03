@@ -27,6 +27,8 @@ import { createFieldRepo } from './repos/fields'
 import { createReminderRepo } from './repos/reminders'
 import { createTemplateRepo } from './repos/templates'
 import { createTimeRepo } from './repos/time'
+import { createImporter } from './repos/importer'
+import { createTransferRepo } from './repos/transfer'
 import type { Source } from './schemas'
 
 export function createCore(db: DB, source: Source = 'app') {
@@ -53,7 +55,9 @@ export function createCore(db: DB, source: Source = 'app') {
     fields: createFieldRepo(ctx),
     attachments: createAttachmentRepo(ctx),
     reminders: createReminderRepo(ctx),
-    templates: createTemplateRepo(ctx)
+    templates: createTemplateRepo(ctx),
+    importer: createImporter(ctx),
+    transfer: createTransferRepo(ctx)
   }
 }
 

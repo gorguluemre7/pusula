@@ -14,6 +14,8 @@ import {
   Pencil,
   Plus,
   Search,
+  Settings,
+  LayoutTemplate,
   Sun,
   Trash2,
   UserCheck
@@ -29,6 +31,7 @@ import type { ThemeMode } from '../theme'
 import { InlineInput } from './ui/InlineInput'
 import { MenuItem, MenuSeparator } from './ui/Menu'
 import { Popover, usePopover } from './ui/Popover'
+import { RunningTimer } from './Global'
 
 type DragItem = { kind: 'space' | 'folder' | 'list'; id: string }
 type Editing =
@@ -188,6 +191,15 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
               <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing({ mode: 'rename', kind: 'list', id: l.id })}>
                 Yeniden adlandır
               </MenuItem>
+              <MenuItem
+                icon={<LayoutTemplate size={14} />}
+                onClick={async () => {
+                  const t = await run(() => api.templates.saveList(l.id, undefined, { includeTasks: true }))
+                  if (t) toast(`"${t.name}" liste şablonu kaydedildi (Ctrl+K ile uygula)`)
+                }}
+              >
+                Şablon olarak kaydet
+              </MenuItem>
               <MenuSeparator />
               <MenuItem danger icon={<Trash2 size={14} />} onClick={() => remove('list', l.id, l.name)}>
                 Sil
@@ -343,8 +355,12 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
         )}
       </div>
 
+      <RunningTimer />
       <div className="flex items-center justify-between border-t border-slate-200 px-2 py-2 dark:border-slate-800">
-        <NavItem icon={<Trash2 size={16} />} label={tr.nav.trash} compact active={route.kind === 'trash'} onClick={() => navigate({ kind: 'trash' })} />
+        <div className="flex">
+          <NavItem icon={<Trash2 size={16} />} label="" compact active={route.kind === 'trash'} onClick={() => navigate({ kind: 'trash' })} title={tr.nav.trash} />
+          <NavItem icon={<Settings size={16} />} label="" compact active={route.kind === 'settings'} onClick={() => navigate({ kind: 'settings' })} title="Ayarlar (Ctrl ,)" />
+        </div>
         <div className="flex rounded-lg bg-slate-200/60 p-0.5 dark:bg-slate-800">
           {(
             [
@@ -373,11 +389,11 @@ const rowBase = 'text-[13px] rounded-md'
 const rowIdle = 'text-slate-600 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-slate-800'
 const rowActive = 'bg-brand-100/70 font-medium text-brand-800 dark:bg-brand-900/40 dark:text-brand-200'
 
-function NavItem({ icon, label, active, hint, compact, onClick }: { icon: ReactNode; label: string; active?: boolean; hint?: string; compact?: boolean; onClick?(): void }) {
+function NavItem({ icon, label, active, hint, compact, onClick, title }: { icon: ReactNode; label: string; active?: boolean; hint?: string; compact?: boolean; onClick?(): void; title?: string }) {
   return (
-    <button onClick={onClick} className={`flex ${compact ? 'w-auto' : 'w-full'} items-center gap-2.5 px-2 py-1.5 text-left ${rowBase} ${active ? rowActive : rowIdle}`}>
+    <button onClick={onClick} title={title} aria-label={title} className={`flex ${compact ? 'w-auto' : 'w-full'} items-center gap-2.5 px-2 py-1.5 text-left ${rowBase} ${active ? rowActive : rowIdle}`}>
       {icon}
-      <span className="flex-1">{label}</span>
+      {label && <span className="flex-1">{label}</span>}
       {hint && <kbd className="rounded border border-slate-300 px-1 text-[10px] text-slate-400 dark:border-slate-700">{hint}</kbd>}
     </button>
   )

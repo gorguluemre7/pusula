@@ -10,6 +10,7 @@ export type Route =
   | { kind: 'docs'; spaceId?: string }
   | { kind: 'doc'; id: string }
   | { kind: 'agent' }
+  | { kind: 'settings'; section?: string }
 
 export interface Toast {
   id: number
@@ -26,6 +27,11 @@ interface UiState {
   openTask(id: string | null): void
   toasts: Toast[]
   dismissToast(id: number): void
+  /** Ctrl+K paleti: null kapalı; 'search' arama, 'new' hızlı görev */
+  palette: null | 'search' | 'new'
+  setPalette(p: null | 'search' | 'new'): void
+  shortcutsOpen: boolean
+  setShortcutsOpen(v: boolean): void
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -34,7 +40,11 @@ export const useUi = create<UiState>((set) => ({
   openTaskId: null,
   openTask: (openTaskId) => set({ openTaskId }),
   toasts: [],
-  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  palette: null,
+  setPalette: (palette) => set({ palette }),
+  shortcutsOpen: false,
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen })
 }))
 
 let toastSeq = 0

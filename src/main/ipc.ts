@@ -1,7 +1,10 @@
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { resolve, sep } from 'node:path'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { join, resolve, sep } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import type { DB } from '../core/db/connection'
+import { backupNow, listBackups } from '../core/backup'
 import type { Core } from '../core'
-import { attachmentsDir, dataDir, dbPath } from '../core/paths'
+import { attachmentsDir, backupsDir, dataDir, dbPath } from '../core/paths'
 
 export interface IpcResult<T = unknown> {
   ok: boolean
@@ -21,7 +24,18 @@ export function coreMethodMap(core: Core): Record<string, string[]> {
   )
 }
 
-export function registerIpc(core: Core, info: { version: string }): void {
+/** MCP sunucusu ve CLI, kurulu exe ile ELECTRON_RUN_AS_NODE=1 altında çalışır */
+export function integrationPaths() {
+  const base = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'out')
+  return {
+    exe: process.execPath,
+    mcpScript: join(base, 'mcp', 'index.js'),
+    cliScript: join(base, 'cli', 'index.js'),
+    binDir: app.isPackaged ? join(process.resourcesPath, 'bin') : join(app.getAppPath(), 'resources', 'bin')
+  }
+}
+
+export function registerIpc(core: Core, info: { version: string; db: DB; resourcePath(n: string): string }): void {
   const allowed = coreMethodMap(core)
 
   ipcMain.on('core:methods', (e) => {
@@ -60,6 +74,34 @@ export function registerIpc(core: Core, info: { version: string }): void {
     if (err) throw new Error(err)
   })
   ipcMain.handle('app:showInFolder', (_e, p: string) => shell.showItemInFolder(resolve(p)))
+  ipcMain.handle('app:integration', () => ({ ...integrationPaths(), dbPath: dbPath(), dataDir: dataDir() }))
+  ipcMain.handle('app:copy', (_e, text: string) => clipboard.writeText(String(text)))
+  ipcMain.handle('app:getAutoStart', () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle('app:setAutoStart', (_e, on: boolean) => app.setLoginItemSettings({ openAtLogin: !!on, args: ['--hidden'] }))
+  ipcMain.handle('app:openDataDir', () => shell.openPath(dataDir()))
+  ipcMain.handle('app:backups', () => listBackups())
+  ipcMain.handle('app:backupNow', async () => backupNow(info.db, { manual: true }))
+  ipcMain.handle('app:openBackupsDir', () => shell.openPath(backupsDir()))
+  ipcMain.handle('app:exportJson', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const d = new Date().toISOString().slice(0, 10)
+    const r = await dialog.showSaveDialog(win!, { title: 'Dışa aktar', defaultPath: `pusula-${d}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] })
+    if (r.canceled || !r.filePath) return null
+    writeFileSync(r.filePath, JSON.stringify(core.transfer.exportData(), null, 1), 'utf8')
+    return r.filePath
+  })
+  ipcMain.handle('app:importJson', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const r = await dialog.showOpenDialog(win!, { title: 'İçe aktar', properties: ['openFile'], filters: [{ name: 'PUSULA JSON', extensions: ['json'] }] })
+    if (r.canceled || !r.filePaths[0]) return null
+    let data: unknown
+    try {
+      data = JSON.parse(readFileSync(r.filePaths[0], 'utf8'))
+    } catch {
+      throw new Error('Dosya okunamadı veya geçerli JSON değil')
+    }
+    return core.transfer.importData(data as never)
+  })
   ipcMain.handle('app:openExternal', (_e, url: string) => {
     if (url.startsWith('https://') || url.startsWith('http://')) return shell.openExternal(url)
   })

@@ -29,8 +29,24 @@ const api = {
     openAttachment: (path: string): Promise<void> => ipcRenderer.invoke('app:openAttachment', path),
     showInFolder: (path: string): Promise<void> => ipcRenderer.invoke('app:showInFolder', path),
     openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', url),
+    integration: (): Promise<{ exe: string; mcpScript: string; cliScript: string; binDir: string; dbPath: string; dataDir: string }> => ipcRenderer.invoke('app:integration'),
+    copy: (text: string): Promise<void> => ipcRenderer.invoke('app:copy', text),
+    getAutoStart: (): Promise<boolean> => ipcRenderer.invoke('app:getAutoStart'),
+    setAutoStart: (on: boolean): Promise<void> => ipcRenderer.invoke('app:setAutoStart', on),
+    openDataDir: (): Promise<string> => ipcRenderer.invoke('app:openDataDir'),
+    backups: (): Promise<{ file: string; name: string; size: number; createdAt: string }[]> => ipcRenderer.invoke('app:backups'),
+    backupNow: (): Promise<{ file: string; name: string; size: number; createdAt: string }> => ipcRenderer.invoke('app:backupNow'),
+    openBackupsDir: (): Promise<string> => ipcRenderer.invoke('app:openBackupsDir'),
+    exportJson: (): Promise<string | null> => ipcRenderer.invoke('app:exportJson'),
+    importJson: (): Promise<{ workspaces: number; lists: number; tasks: number; docs: number } | null> => ipcRenderer.invoke('app:importJson'),
     /** Sürükle-bırakılan dosyanın diskteki yolu */
     pathForFile: (file: File): string => webUtils.getPathForFile(file)
+  },
+  /** Ana süreçten gelen komutlar (bildirime tıklama, tepsi menüsü) */
+  onCommand: (cb: (cmd: { type: string; id?: string; route?: Record<string, unknown> }) => void): (() => void) => {
+    const handler = (_e: unknown, cmd: { type: string; id?: string; route?: Record<string, unknown> }) => cb(cmd)
+    ipcRenderer.on('app:command', handler)
+    return () => ipcRenderer.removeListener('app:command', handler)
   },
   /** Dış kaynaklı (MCP/CLI) veritabanı değişikliklerini dinler; aboneliği iptal eden fonksiyon döner */
   onDbChanged: (cb: () => void): (() => void) => {

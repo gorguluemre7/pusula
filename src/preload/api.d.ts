@@ -7,6 +7,15 @@ export type CoreApi = {
   }
 }
 
+export interface BackupInfo {
+  file: string
+  name: string
+  size: number
+  createdAt: string
+}
+
+export type AppCommand = { type: 'openTask'; id: string } | { type: 'navigate'; route: Record<string, unknown> } | { type: 'quickAdd' } | { type: 'palette' }
+
 export interface PusulaApi {
   core: CoreApi
   app: {
@@ -17,7 +26,18 @@ export interface PusulaApi {
     showInFolder(path: string): Promise<void>
     openExternal(url: string): Promise<void>
     pathForFile(file: File): string
+    integration(): Promise<{ exe: string; mcpScript: string; cliScript: string; binDir: string; dbPath: string; dataDir: string }>
+    copy(text: string): Promise<void>
+    getAutoStart(): Promise<boolean>
+    setAutoStart(on: boolean): Promise<void>
+    openDataDir(): Promise<string>
+    backups(): Promise<BackupInfo[]>
+    backupNow(): Promise<BackupInfo>
+    openBackupsDir(): Promise<string>
+    exportJson(): Promise<string | null>
+    importJson(): Promise<{ workspaces: number; lists: number; tasks: number; docs: number } | null>
   }
+  onCommand(cb: (cmd: AppCommand) => void): () => void
   onDbChanged(cb: () => void): () => void
 }
 
