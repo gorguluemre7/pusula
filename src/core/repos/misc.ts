@@ -17,42 +17,42 @@ const touchTask = (ctx: Ctx, taskId: string) => ctx.db.prepare('UPDATE tasks SET
 // ---------- Kişiler ----------
 export function createUserRepo(ctx: Ctx) {
   const { db } = ctx
-  const COLS = 'id, name, email, color, is_me AS isMe'
-  const map = (u: Omit<User, 'isMe'> & { isMe: number }): User => ({ ...u, isMe: !!u.isMe })
+  const COLS = 'id, name, email, color, is_me AS isMe, is_agent AS isAgent'
+  type Row = Omit<User, 'isMe' | 'isAgent'> & { isMe: number; isAgent: number }
+  const map = (u: Row): User => ({ ...u, isMe: !!u.isMe, isAgent: !!u.isAgent })
   const get = (id: string): User => {
-    const u = db.prepare(`SELECT ${COLS} FROM users WHERE id = ?`).get(id) as (Omit<User, 'isMe'> & { isMe: number }) | undefined
+    const u = db.prepare(`SELECT ${COLS} FROM users WHERE id = ?`).get(id) as Row | undefined
     if (!u) throw new NotFoundError('Kişi', id)
     return map(u)
   }
   return {
     get,
     list: (): User[] =>
-      (db.prepare(`SELECT ${COLS} FROM users WHERE deleted_at IS NULL ORDER BY is_me DESC, name`).all() as (Omit<User, 'isMe'> & {
-        isMe: number
-      })[]).map(map),
+      (db.prepare(`SELECT ${COLS} FROM users WHERE deleted_at IS NULL ORDER BY is_me DESC, is_agent, name`).all() as Row[]).map(map),
     me: (): User | null => {
       const id = ctx.meId()
       return id ? get(id) : null
     },
     /** Ada göre arar (Türkçe duyarsız, tam eşleşme öncelikli) */
     findByName: (name: string): User[] => {
-      const all = (db.prepare(`SELECT ${COLS} FROM users WHERE deleted_at IS NULL`).all() as (Omit<User, 'isMe'> & { isMe: number })[]).map(map)
+      const all = (db.prepare(`SELECT ${COLS} FROM users WHERE deleted_at IS NULL`).all() as Row[]).map(map)
       const n = name.trim().toLocaleLowerCase('tr')
       const exact = all.filter((u) => u.name.toLocaleLowerCase('tr') === n)
       return exact.length ? exact : all.filter((u) => u.name.toLocaleLowerCase('tr').includes(n))
     },
-    create: (input: z.input<typeof UserCreate>, opts: { isMe?: boolean } = {}): User =>
+    create: (input: z.input<typeof UserCreate>, opts: { isMe?: boolean; isAgent?: boolean } = {}): User =>
       ctx.tx(() => {
         const d = parse(UserCreate, input)
         const id = newId()
         const n = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n
         if (opts.isMe) db.prepare('UPDATE users SET is_me = 0').run()
-        db.prepare('INSERT INTO users (id, name, email, color, is_me, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+        db.prepare('INSERT INTO users (id, name, email, color, is_me, is_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
           id,
           d.name,
           d.email ?? null,
           d.color ?? USER_COLORS[n % USER_COLORS.length],
           opts.isMe ? 1 : 0,
+          opts.isAgent ? 1 : 0,
           nowIso()
         )
         return get(id)
@@ -290,7 +290,7 @@ export function createSettingsRepo(ctx: Ctx) {
 }
 
 // ---------- Çöp kutusu ----------
-const TRASH_TABLES = { space: 'spaces', folder: 'folders', list: 'lists', task: 'tasks' } as const
+const TRASH_TABLES = { space: 'spaces', folder: 'folders', list: 'lists', task: 'tasks', doc: 'docs' } as const
 
 export function createTrashRepo(ctx: Ctx) {
   const { db } = ctx
@@ -304,6 +304,7 @@ export function createTrashRepo(ctx: Ctx) {
            UNION ALL SELECT 'list', id, name, deleted_at FROM lists WHERE deleted_at IS NOT NULL
            UNION ALL SELECT 'task', id, title, deleted_at FROM tasks
              WHERE deleted_at IS NOT NULL AND (deleted_by IS NULL OR deleted_by = id)
+           UNION ALL SELECT 'doc', id, title, deleted_at FROM docs WHERE deleted_at IS NOT NULL
            ORDER BY deletedAt DESC`
         )
         .all() as TrashItem[],
@@ -322,7 +323,7 @@ export function createTrashRepo(ctx: Ctx) {
       }),
     empty: (): void =>
       ctx.tx(() => {
-        for (const table of ['tasks', 'lists', 'folders', 'spaces']) db.prepare(`DELETE FROM ${table} WHERE deleted_at IS NOT NULL`).run()
+        for (const table of ['docs', 'tasks', 'lists', 'folders', 'spaces']) db.prepare(`DELETE FROM ${table} WHERE deleted_at IS NOT NULL`).run()
       })
   }
 }

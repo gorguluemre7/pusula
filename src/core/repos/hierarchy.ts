@@ -34,11 +34,11 @@ export const DEFAULT_STATUSES: z.input<typeof StatusInput>[] = [
 ]
 
 const WS_COLS = 'id, name, position, created_at AS createdAt, updated_at AS updatedAt'
-const SPACE_COLS = `id, workspace_id AS workspaceId, name, color, icon, position,
+const SPACE_COLS = `id, workspace_id AS workspaceId, name, color, icon, workdir, position,
   created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`
 const FOLDER_COLS = `id, space_id AS spaceId, name, color, position,
   created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`
-const LIST_COLS = `id, space_id AS spaceId, folder_id AS folderId, name, color, description, position,
+const LIST_COLS = `id, space_id AS spaceId, folder_id AS folderId, name, color, description, workdir, position,
   created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`
 const STATUS_COLS = 'id, list_id AS listId, name, color, type, position'
 
@@ -139,7 +139,7 @@ export function createSpaceRepo(ctx: Ctx) {
       ctx.tx(() => {
         get(id)
         const d = parse(SpaceUpdate, input)
-        const { sql, values } = buildSet(d, { name: 'name', color: 'color', icon: 'icon', position: 'position' })
+        const { sql, values } = buildSet(d, { name: 'name', color: 'color', icon: 'icon', workdir: 'workdir', position: 'position' })
         if (sql) db.prepare(`UPDATE spaces SET ${sql}, updated_at = ? WHERE id = ?`).run(...values, nowIso(), id)
         return get(id)
       }),
@@ -313,8 +313,8 @@ export function createListRepo(ctx: Ctx) {
         const id = newId()
         const now = nowIso()
         db.prepare(
-          `INSERT INTO lists (id, space_id, folder_id, name, color, description, position, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO lists (id, space_id, folder_id, name, color, description, workdir, position, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           id,
           place.spaceId,
@@ -322,6 +322,7 @@ export function createListRepo(ctx: Ctx) {
           d.name,
           d.color ?? null,
           d.description ?? '',
+          d.workdir ?? null,
           nextPosition(ctx, 'lists', 'space_id = ? AND folder_id IS ?', place.spaceId, place.folderId),
           now,
           now
@@ -347,6 +348,7 @@ export function createListRepo(ctx: Ctx) {
           name: 'name',
           color: 'color',
           description: 'description',
+          workdir: 'workdir',
           spaceId: 'space_id',
           folderId: 'folder_id',
           position: 'position'
@@ -375,7 +377,7 @@ export function createHierarchyRepo(ctx: Ctx) {
       const folders = db.prepare(`SELECT ${FOLDER_COLS} FROM folders WHERE deleted_at IS NULL ORDER BY position`).all() as Folder[]
       const lists = db
         .prepare(
-          `SELECT l.id, l.space_id AS spaceId, l.folder_id AS folderId, l.name, l.color, l.description, l.position,
+          `SELECT l.id, l.space_id AS spaceId, l.folder_id AS folderId, l.name, l.color, l.description, l.workdir, l.position,
              l.created_at AS createdAt, l.updated_at AS updatedAt, l.deleted_at AS deletedAt,
              (SELECT COUNT(*) FROM tasks t JOIN statuses s ON s.id = t.status_id
                WHERE t.list_id = l.id AND t.deleted_at IS NULL AND s.type <> 'done') AS taskCount

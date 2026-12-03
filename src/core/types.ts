@@ -1,4 +1,7 @@
 import type { Priority, Source, StatusType } from './schemas'
+import type { Recurrence } from './recurrence'
+
+export type { Recurrence }
 
 export type { Priority, Source, StatusType }
 
@@ -16,6 +19,8 @@ export interface Space {
   name: string
   color: string | null
   icon: string | null
+  /** Ajanın çalışacağı proje klasörü */
+  workdir: string | null
   position: number
   createdAt: string
   updatedAt: string
@@ -40,6 +45,8 @@ export interface List {
   name: string
   color: string | null
   description: string
+  /** Ajanın çalışacağı proje klasörü (boşsa Alan'ınki) */
+  workdir: string | null
   position: number
   createdAt: string
   updatedAt: string
@@ -61,6 +68,8 @@ export interface User {
   email: string | null
   color: string
   isMe: boolean
+  /** Yapay zekâ ajanı (ör. Claude Code) */
+  isAgent: boolean
 }
 
 export interface Tag {
@@ -100,6 +109,11 @@ export interface TaskSummary {
   checklistTotal: number
   checklistDone: number
   hasDescription: boolean
+  /** Toplam harcanan süre (çalışan zamanlayıcı dahil), saniye */
+  timeSpentSec: number
+  /** Özel alan değerleri: alan kimliği → değer */
+  customValues: Record<string, unknown>
+  isRecurring: boolean
 }
 
 export interface ChecklistItem {
@@ -122,7 +136,7 @@ export interface Comment {
 
 export interface TaskDetail extends TaskSummary {
   description: string
-  recurrence: string | null
+  recurrence: Recurrence | null
   list: { id: string; name: string; spaceId: string; folderId: string | null }
   parent: TaskRef | null
   subtasks: TaskSummary[]
@@ -130,6 +144,22 @@ export interface TaskDetail extends TaskSummary {
   comments: Comment[]
   blockedBy: TaskRef[]
   blocking: TaskRef[]
+  customFields: { field: CustomField; value: unknown }[]
+}
+
+export interface CustomFieldOption {
+  id: string
+  name: string
+  color: string
+}
+
+export interface CustomField {
+  id: string
+  listId: string
+  name: string
+  type: 'text' | 'number' | 'date' | 'dropdown' | 'checkbox'
+  options: CustomFieldOption[]
+  position: number
 }
 
 export interface ActivityEntry {
@@ -162,7 +192,7 @@ export interface HierarchyWorkspace extends Workspace {
 }
 
 export interface TrashItem {
-  type: 'space' | 'folder' | 'list' | 'task'
+  type: 'space' | 'folder' | 'list' | 'task' | 'doc'
   id: string
   name: string
   deletedAt: string

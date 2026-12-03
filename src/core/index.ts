@@ -20,6 +20,13 @@ import {
   createUserRepo
 } from './repos/misc'
 import { createTaskRepo } from './repos/tasks'
+import { createAgentRepo } from './repos/agent'
+import { createAttachmentRepo } from './repos/attachments'
+import { createDocRepo } from './repos/docs'
+import { createFieldRepo } from './repos/fields'
+import { createReminderRepo } from './repos/reminders'
+import { createTemplateRepo } from './repos/templates'
+import { createTimeRepo } from './repos/time'
 import type { Source } from './schemas'
 
 export function createCore(db: DB, source: Source = 'app') {
@@ -39,7 +46,14 @@ export function createCore(db: DB, source: Source = 'app') {
     dependencies: createDependencyRepo(ctx),
     activity: createActivityRepo(ctx),
     settings: createSettingsRepo(ctx),
-    trash: createTrashRepo(ctx)
+    trash: createTrashRepo(ctx),
+    docs: createDocRepo(ctx),
+    agent: createAgentRepo(ctx),
+    time: createTimeRepo(ctx),
+    fields: createFieldRepo(ctx),
+    attachments: createAttachmentRepo(ctx),
+    reminders: createReminderRepo(ctx),
+    templates: createTemplateRepo(ctx)
   }
 }
 
@@ -48,6 +62,7 @@ export type Core = ReturnType<typeof createCore>
 /** İlk açılışta varsayılan kullanıcı, çalışma alanı, Alan ve liste oluşturur. */
 export function seedIfEmpty(core: Core): void {
   if (!core.users.me()) core.users.create({ name: 'Ben' }, { isMe: true })
+  core.agent.ensureAgentUser()
   if (core.workspaces.list().length === 0) {
     const ws = core.workspaces.create({ name: 'Çalışma Alanım' })
     const space = core.spaces.create({ workspaceId: ws.id, name: 'Genel', color: '#0d9488' })

@@ -58,7 +58,7 @@ describe('kişiler', () => {
     const t = core.tasks.create({ listId, title: 'T', assigneeIds: [ayse.id, meId] })
     core.users.remove(ayse.id)
     expect(core.tasks.get(t.id).assigneeIds).toEqual([meId])
-    expect(core.users.list().map((u) => u.name)).toEqual(['Ben'])
+    expect(core.users.list().map((u) => u.name)).toEqual(['Ben', 'Claude Code'])
     expect(() => core.users.remove(meId)).toThrow(/silinemez/)
     expect(() => core.tasks.create({ listId, title: 'x', assigneeIds: ['yok'] })).toThrow(/Kişi bulunamadı/)
   })

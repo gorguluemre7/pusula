@@ -13,6 +13,8 @@ import {
 import type { ChecklistItem, Comment, Status, Tag, TaskDetail, TaskRef, TaskSummary } from '../types'
 import { NotFoundError, ValidationError, jsonList, newId, nowIso } from '../util'
 import { createListRepo, createStatusRepo } from './hierarchy'
+import { daysBetween, localToday, nextOccurrence, shiftByDays, type Recurrence } from '../recurrence'
+import type { CustomField } from '../types'
 
 export const TAG_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#64748b']
 
@@ -60,6 +62,8 @@ interface SummaryRow {
   subtaskDoneCount: number
   checklistTotal: number
   checklistDone: number
+  timeSpentSec: number
+  isRecurring: number
 }
 
 const BASE_FROM = `FROM tasks t
@@ -81,7 +85,10 @@ const SUMMARY_COLS = `t.id, t.num, t.list_id AS listId, t.parent_id AS parentId,
   (SELECT COUNT(*) FROM tasks c JOIN statuses cs ON cs.id = c.status_id
      WHERE c.parent_id = t.id AND c.deleted_at IS NULL AND cs.type = 'done') AS subtaskDoneCount,
   (SELECT COUNT(*) FROM checklist_items ci WHERE ci.task_id = t.id) AS checklistTotal,
-  (SELECT COUNT(*) FROM checklist_items ci WHERE ci.task_id = t.id AND ci.done = 1) AS checklistDone`
+  (SELECT COUNT(*) FROM checklist_items ci WHERE ci.task_id = t.id AND ci.done = 1) AS checklistDone,
+  (SELECT COALESCE(SUM(COALESCE(te.duration_sec, CAST((julianday('now') - julianday(te.started_at)) * 86400 AS INTEGER))), 0)
+     FROM time_entries te WHERE te.task_id = t.id) AS timeSpentSec,
+  t.recurrence IS NOT NULL AS isRecurring`
 
 const SORTS: Record<string, (dir: string) => string> = {
   position: (d) => `t.position ${d}`,
@@ -239,6 +246,15 @@ export function createTaskRepo(ctx: Ctx) {
     for (const a of assignees) aMap.set(a.taskId, [...(aMap.get(a.taskId) ?? []), a.userId])
     const tMap = new Map<string, Tag[]>()
     for (const { taskId, ...tag } of tags) tMap.set(taskId, [...(tMap.get(taskId) ?? []), tag])
+    const cv = db
+      .prepare('SELECT task_id AS taskId, field_id AS fieldId, value FROM custom_field_values WHERE task_id IN (SELECT value FROM json_each(?))')
+      .all(ids) as { taskId: string; fieldId: string; value: string | null }[]
+    const cvMap = new Map<string, Record<string, unknown>>()
+    for (const v of cv) {
+      const rec = cvMap.get(v.taskId) ?? {}
+      rec[v.fieldId] = v.value === null ? null : JSON.parse(v.value)
+      cvMap.set(v.taskId, rec)
+    }
     return rows.map((r) => ({
       id: r.id,
       num: r.num,
@@ -261,7 +277,10 @@ export function createTaskRepo(ctx: Ctx) {
       subtaskDoneCount: r.subtaskDoneCount,
       checklistTotal: r.checklistTotal,
       checklistDone: r.checklistDone,
-      hasDescription: !!r.hasDescription
+      hasDescription: !!r.hasDescription,
+      timeSpentSec: r.timeSpentSec,
+      customValues: cvMap.get(r.id) ?? {},
+      isRecurring: !!r.isRecurring
     }))
   }
 
@@ -302,6 +321,52 @@ export function createTaskRepo(ctx: Ctx) {
 
   const refOf = (id: string): TaskRef =>
     db.prepare('SELECT t.id, t.num, t.title, s.type AS statusType FROM tasks t JOIN statuses s ON s.id = t.status_id WHERE t.id = ?').get(id) as TaskRef
+
+  /** Yinelenen görev tamamlanınca sonraki tekrarı oluşturur (dates kaydırılır, kontrol listesi sıfırlanır) */
+  const spawnRecurrence = (id: string): string | null => {
+    const t = raw(id)
+    if (!t.recurrence) return null
+    const rule = JSON.parse(t.recurrence) as Recurrence
+    const base = rule.from === 'completed' ? localToday() + (t.due_date && t.due_date.length > 10 ? t.due_date.slice(10) : '') : (t.due_date ?? t.start_date ?? localToday())
+    const nextDue = nextOccurrence(rule, base)
+    if (!nextDue) return null
+    const delta = daysBetween(base, nextDue)
+    const status = statusRepo.list(t.list_id)[0]
+    const newId_ = newId()
+    const now = nowIso()
+    db.prepare(
+      `INSERT INTO tasks (id, num, list_id, parent_id, title, description, status_id, priority, start_date, due_date,
+         estimate_min, position, recurrence, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId_,
+      nextNum(),
+      t.list_id,
+      t.parent_id,
+      t.title,
+      t.description,
+      status.id,
+      t.priority,
+      t.start_date ? shiftByDays(t.start_date, delta) : null,
+      t.due_date ? nextDue : rule.from === 'completed' || !t.start_date ? nextDue : null,
+      t.estimate_min,
+      t.position + 0.001,
+      t.recurrence,
+      now,
+      now
+    )
+    db.prepare('INSERT INTO task_assignees (task_id, user_id) SELECT ?, user_id FROM task_assignees WHERE task_id = ?').run(newId_, id)
+    db.prepare('INSERT INTO task_tags (task_id, tag_id) SELECT ?, tag_id FROM task_tags WHERE task_id = ?').run(newId_, id)
+    db.prepare('INSERT INTO custom_field_values (task_id, field_id, value) SELECT ?, field_id, value FROM custom_field_values WHERE task_id = ?').run(newId_, id)
+    for (const c of db.prepare('SELECT text, position FROM checklist_items WHERE task_id = ? ORDER BY position').all(id) as { text: string; position: number }[])
+      db.prepare('INSERT INTO checklist_items (id, task_id, text, done, position, created_at) VALUES (?, ?, ?, 0, ?, ?)').run(newId(), newId_, c.text, c.position, now)
+    // Tamamlanan kopya artık yinelenmez; kural yeni göreve geçti
+    db.prepare('UPDATE tasks SET recurrence = NULL WHERE id = ?').run(id)
+    const num = (db.prepare('SELECT num FROM tasks WHERE id = ?').get(newId_) as { num: number }).num
+    ctx.log({ taskId: id, entityType: 'task', entityId: id, action: 'recurred', newValue: `#${num} ${nextDue}` })
+    ctx.log({ taskId: newId_, entityType: 'task', entityId: newId_, action: 'created', newValue: t.title })
+    return newId_
+  }
 
   // ---------- genel API ----------
   const list = (filter: TaskFilterInput = {}): TaskSummary[] => {
@@ -348,7 +413,7 @@ export function createTaskRepo(ctx: Ctx) {
     return {
       ...base,
       description: r.description,
-      recurrence: r.recurrence,
+      recurrence: r.recurrence ? (JSON.parse(r.recurrence) as Recurrence) : null,
       list: { id: l.id, name: l.name, spaceId: l.spaceId, folderId: l.folderId },
       parent: r.parent_id ? refOf(r.parent_id) : null,
       subtasks: hydrate(subRows),
@@ -363,7 +428,10 @@ export function createTaskRepo(ctx: Ctx) {
         `SELECT t.id, t.num, t.title, s.type AS statusType FROM task_dependencies d
          JOIN tasks t ON t.id = d.task_id JOIN statuses s ON s.id = t.status_id
          WHERE d.depends_on_id = ? AND t.deleted_at IS NULL ORDER BY t.num`
-      )
+      ),
+      customFields: (
+        db.prepare('SELECT id, list_id AS listId, name, type, options, position FROM custom_fields WHERE list_id = ? ORDER BY position').all(r.list_id) as (Omit<CustomField, 'options'> & { options: string })[]
+      ).map((f) => ({ field: { ...f, options: JSON.parse(f.options) }, value: base.customValues[f.id] ?? null }))
     }
   }
 
@@ -384,8 +452,8 @@ export function createTaskRepo(ctx: Ctx) {
       const now = nowIso()
       db.prepare(
         `INSERT INTO tasks (id, num, list_id, parent_id, title, description, status_id, priority, start_date, due_date,
-           estimate_min, position, completed_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           estimate_min, position, recurrence, completed_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         nextNum(),
@@ -399,6 +467,7 @@ export function createTaskRepo(ctx: Ctx) {
         d.dueDate ?? null,
         d.estimateMin ?? null,
         d.position ?? nextPos(listId, parentId),
+        d.recurrence ? JSON.stringify(d.recurrence) : null,
         status.type === 'done' ? now : null,
         now,
         now
@@ -438,6 +507,8 @@ export function createTaskRepo(ctx: Ctx) {
       change('dueDate', 'due_date', before.due_date, d.dueDate)
       change('estimateMin', 'estimate_min', before.estimate_min, d.estimateMin)
       change('position', 'position', before.position, d.position, false)
+      if (d.recurrence !== undefined) change('recurrence', 'recurrence', before.recurrence, d.recurrence ? JSON.stringify(d.recurrence) : null)
+      let completedNow = false
 
       if (d.status !== undefined) {
         const next = resolveStatus(before.list_id, d.status)
@@ -446,6 +517,7 @@ export function createTaskRepo(ctx: Ctx) {
           sets.push('status_id = ?', 'completed_at = ?')
           vals.push(next.id, next.type === 'done' ? (before.completed_at ?? nowIso()) : null)
           ctx.log({ taskId: id, entityType: 'task', entityId: id, action: 'updated', field: 'status', oldValue: prev.name, newValue: next.name })
+          completedNow = next.type === 'done' && prev.type !== 'done'
         }
       }
       if (d.assigneeIds !== undefined) {
@@ -471,6 +543,7 @@ export function createTaskRepo(ctx: Ctx) {
       if (sets.length) {
         db.prepare(`UPDATE tasks SET ${[...real, 'updated_at = ?'].join(', ')} WHERE id = ?`).run(...vals, nowIso(), id)
       }
+      if (completedNow) spawnRecurrence(id)
       return get(id)
     })
 
@@ -535,6 +608,8 @@ export function createTaskRepo(ctx: Ctx) {
           oldValue: t.parent_id ? refOf(t.parent_id).title : null,
           newValue: parentId ? refOf(parentId).title : null
         })
+      const prevType = statusRepo.get(t.status_id).type
+      if (status.type === 'done' && prevType !== 'done') spawnRecurrence(id)
       if (status.id !== t.status_id && !listChanged)
         ctx.log({ taskId: id, entityType: 'task', entityId: id, action: 'updated', field: 'status', oldValue: statusRepo.get(t.status_id).name, newValue: status.name })
       return get(id)

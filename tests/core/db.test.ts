@@ -51,7 +51,7 @@ describe('veritabanı', () => {
     a.db.close()
     const b = openCore('mcp', file)
     expect(b.core.workspaces.list()).toHaveLength(1)
-    expect(b.core.users.list()).toHaveLength(1)
+    expect(b.core.users.list().map((u) => u.name)).toEqual(['Ben', 'Claude Code'])
     expect(b.core.users.me()?.name).toBe('Ben')
     const tree = b.core.hierarchy.tree()
     expect(tree[0].spaces[0].name).toBe('Genel')

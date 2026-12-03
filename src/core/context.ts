@@ -15,7 +15,7 @@ export interface Ctx {
 
 export interface ActivityInput {
   taskId?: string | null
-  entityType: 'workspace' | 'space' | 'folder' | 'list' | 'status' | 'task' | 'comment' | 'checklist' | 'tag' | 'user' | 'time'
+  entityType: 'workspace' | 'space' | 'folder' | 'list' | 'status' | 'task' | 'comment' | 'checklist' | 'tag' | 'user' | 'time' | 'doc' | 'agent' | 'field' | 'attachment' | 'reminder'
   entityId: string
   action: string
   field?: string

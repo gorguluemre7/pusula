@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { RecurrenceSchema } from './recurrence'
 
 // ---------- Ortak ----------
 export const SOURCES = ['app', 'mcp', 'cli'] as const
@@ -33,6 +34,7 @@ export const SpaceUpdate = z.object({
   name: name.optional(),
   color: color.nullable().optional(),
   icon: z.string().max(40).nullable().optional(),
+  workdir: z.string().max(1000).nullable().optional(),
   position: z.number().optional()
 })
 
@@ -56,6 +58,7 @@ export const ListCreate = z.object({
   name,
   color: color.optional(),
   description: z.string().optional(),
+  workdir: z.string().max(1000).nullable().optional(),
   /** Verilmezse varsayılan durumlar kullanılır */
   statuses: z.array(StatusInput).min(1).optional()
 })
@@ -63,6 +66,7 @@ export const ListUpdate = z.object({
   name: name.optional(),
   color: color.nullable().optional(),
   description: z.string().optional(),
+  workdir: z.string().max(1000).nullable().optional(),
   spaceId: id.optional(),
   folderId: id.nullable().optional(),
   position: z.number().optional()
@@ -101,6 +105,7 @@ export const TaskCreate = z.object({
   assigneeIds: z.array(id).optional(),
   /** Etiket adları; Alan içinde yoksa oluşturulur */
   tags: z.array(z.string().trim().min(1).max(60)).optional(),
+  recurrence: RecurrenceSchema.nullable().optional(),
   /** Sona eklemek için boş bırak */
   position: z.number().optional()
 })
@@ -122,6 +127,7 @@ export const TaskUpdate = z.object({
   /** Mevcut atananlara ekle / çıkar */
   addAssigneeIds: z.array(id).optional(),
   removeAssigneeIds: z.array(id).optional(),
+  recurrence: RecurrenceSchema.nullable().optional(),
   position: z.number().optional()
 })
 export type TaskUpdateInput = z.input<typeof TaskUpdate>
