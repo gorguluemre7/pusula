@@ -2,11 +2,14 @@ import { z } from 'zod'
 import { RecurrenceSchema } from './recurrence'
 
 // ---------- Ortak ----------
-export const SOURCES = ['app', 'mcp', 'cli'] as const
+export const SOURCES = ['app', 'mcp', 'cli', 'automation'] as const
 export type Source = (typeof SOURCES)[number]
 
 export const STATUS_TYPES = ['open', 'active', 'review', 'done'] as const
 export type StatusType = (typeof STATUS_TYPES)[number]
+
+export const TASK_TYPES = ['task', 'milestone'] as const
+export type TaskType = (typeof TASK_TYPES)[number]
 
 /** 1 = Acil, 2 = Yüksek, 3 = Normal, 4 = Düşük, null = yok */
 export type Priority = 1 | 2 | 3 | 4
@@ -59,6 +62,9 @@ export const ListCreate = z.object({
   color: color.optional(),
   description: z.string().optional(),
   workdir: z.string().max(1000).nullable().optional(),
+  /** Sprint / dönem aralığı */
+  startDate: localDate.nullable().optional(),
+  dueDate: localDate.nullable().optional(),
   /** Verilmezse varsayılan durumlar kullanılır */
   statuses: z.array(StatusInput).min(1).optional()
 })
@@ -67,6 +73,8 @@ export const ListUpdate = z.object({
   color: color.nullable().optional(),
   description: z.string().optional(),
   workdir: z.string().max(1000).nullable().optional(),
+  startDate: localDate.nullable().optional(),
+  dueDate: localDate.nullable().optional(),
   spaceId: id.optional(),
   folderId: id.nullable().optional(),
   position: z.number().optional()
@@ -106,6 +114,8 @@ export const TaskCreate = z.object({
   /** Etiket adları; Alan içinde yoksa oluşturulur */
   tags: z.array(z.string().trim().min(1).max(60)).optional(),
   recurrence: RecurrenceSchema.nullable().optional(),
+  /** Kilometre taşı: tek tarihli önemli hedef */
+  taskType: z.enum(TASK_TYPES).optional(),
   /** Sona eklemek için boş bırak */
   position: z.number().optional()
 })
@@ -128,6 +138,7 @@ export const TaskUpdate = z.object({
   addAssigneeIds: z.array(id).optional(),
   removeAssigneeIds: z.array(id).optional(),
   recurrence: RecurrenceSchema.nullable().optional(),
+  taskType: z.enum(TASK_TYPES).optional(),
   position: z.number().optional()
 })
 export type TaskUpdateInput = z.input<typeof TaskUpdate>
@@ -185,3 +196,54 @@ export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<
   err.name = 'ValidationError'
   throw err
 }
+
+// ---------- Otomasyonlar ----------
+const statusName = z.string().trim().min(1).max(100)
+export const AutomationTrigger = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('task_created') }),
+  /** from / to: durum adları (boşsa herhangi biri) */
+  z.object({ type: z.literal('status_changed'), from: statusName.optional(), to: statusName.optional() }),
+  z.object({ type: z.literal('assignee_added'), userId: id.optional() }),
+  z.object({ type: z.literal('priority_changed'), to: priority.nullable().optional() }),
+  z.object({ type: z.literal('task_moved'), listId: id.optional() }),
+  z.object({ type: z.literal('comment_added') }),
+  /** Bir görevin tüm alt görevleri bitince; eylemler üst göreve uygulanır */
+  z.object({ type: z.literal('subtasks_done') }),
+  z.object({ type: z.literal('due_date_changed') })
+])
+export type AutomationTriggerInput = z.infer<typeof AutomationTrigger>
+
+export const AutomationConditions = z.object({
+  priority: priority.optional(),
+  tag: z.string().trim().min(1).max(60).optional(),
+  assigneeId: id.optional(),
+  taskType: z.enum(TASK_TYPES).optional()
+})
+
+export const AutomationAction = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('set_status'), status: statusName }),
+  z.object({ type: z.literal('set_priority'), priority: priority.nullable() }),
+  z.object({ type: z.literal('add_assignee'), userId: id }),
+  z.object({ type: z.literal('remove_assignee'), userId: id }),
+  z.object({ type: z.literal('clear_assignees') }),
+  z.object({ type: z.literal('add_tag'), tag: z.string().trim().min(1).max(60) }),
+  z.object({ type: z.literal('remove_tag'), tag: z.string().trim().min(1).max(60) }),
+  z.object({ type: z.literal('add_comment'), text: z.string().trim().min(1).max(5000) }),
+  z.object({ type: z.literal('move_to_list'), listId: id }),
+  /** Bitiş tarihini bugünden N gün sonraya ayarlar */
+  z.object({ type: z.literal('set_due_in'), days: z.number().int().min(0).max(3650) }),
+  z.object({ type: z.literal('create_subtask'), title: z.string().trim().min(1).max(500) })
+])
+export type AutomationActionInput = z.infer<typeof AutomationAction>
+
+export const AutomationCreate = z.object({
+  name: z.string().trim().min(1).max(200),
+  spaceId: id.nullable().optional(),
+  listId: id.nullable().optional(),
+  enabled: z.boolean().optional(),
+  trigger: AutomationTrigger,
+  conditions: AutomationConditions.optional(),
+  actions: z.array(AutomationAction).min(1).max(10)
+})
+export const AutomationUpdate = AutomationCreate.partial()
+export type AutomationCreateInput = z.input<typeof AutomationCreate>

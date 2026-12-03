@@ -1,5 +1,8 @@
 import {
   Bot,
+  CalendarRange,
+  CircleDot,
+  Zap,
   ChevronRight,
   FileText,
   Compass,
@@ -32,6 +35,8 @@ import { InlineInput } from './ui/InlineInput'
 import { MenuItem, MenuSeparator } from './ui/Menu'
 import { Popover, usePopover } from './ui/Popover'
 import { RunningTimer } from './Global'
+import { rangeLabel } from './SprintDialogs'
+import { today } from '../lib/dates'
 
 type DragItem = { kind: 'space' | 'folder' | 'list'; id: string }
 type Editing =
@@ -55,6 +60,7 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
   const route = useUi((s) => s.route)
   const navigate = useUi((s) => s.navigate)
   const run = useAction()
+  const setDialog = useUi((s) => s.setDialog)
   const [editing, setEditing] = useState<Editing>(null)
   const [drop, setDrop] = useState<DropHint>(null)
   const ws = tree[0]
@@ -191,6 +197,15 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
               <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing({ mode: 'rename', kind: 'list', id: l.id })}>
                 Yeniden adlandır
               </MenuItem>
+              <MenuItem icon={<CircleDot size={14} />} onClick={() => setDialog({ kind: 'statuses', listId: l.id })}>
+                Durumları düzenle
+              </MenuItem>
+              <MenuItem icon={<CalendarRange size={14} />} onClick={() => setDialog({ kind: 'listDates', listId: l.id })}>
+                Sprint tarihleri…
+              </MenuItem>
+              <MenuItem icon={<Zap size={14} />} onClick={() => navigate({ kind: 'settings', section: 'automations' })}>
+                Otomasyonlar
+              </MenuItem>
               <MenuItem
                 icon={<LayoutTemplate size={14} />}
                 onClick={async () => {
@@ -273,6 +288,9 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
                     <MenuItem icon={<FolderPlus size={14} />} onClick={() => setEditing({ mode: 'create-folder', spaceId: space.id })}>
                       Yeni klasör
                     </MenuItem>
+                    <MenuItem icon={<CalendarRange size={14} />} onClick={() => setDialog({ kind: 'sprints', spaceId: space.id, folderId: null })}>
+                      Sprint listeleri oluştur…
+                    </MenuItem>
                     <MenuSeparator />
                     <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing({ mode: 'rename', kind: 'space', id: space.id })}>
                       Yeniden adlandır
@@ -317,6 +335,9 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
                           <>
                             <MenuItem icon={<ListPlus size={14} />} onClick={() => setEditing({ mode: 'create-list', spaceId: space.id, folderId: f.id })}>
                               Yeni liste
+                            </MenuItem>
+                            <MenuItem icon={<CalendarRange size={14} />} onClick={() => setDialog({ kind: 'sprints', spaceId: space.id, folderId: f.id })}>
+                              Sprint listeleri oluştur…
                             </MenuItem>
                             <MenuItem icon={<Pencil size={14} />} onClick={() => setEditing({ mode: 'rename', kind: 'folder', id: f.id })}>
                               Yeniden adlandır
@@ -472,16 +493,20 @@ function ListRow({
   dropProps,
   dropClass
 }: { list: HierarchyList; depth: number; active: boolean; onClick(): void; menu: ReactNode } & DnDProps) {
+  const now = today()
+  const current = !!list.startDate && !!list.dueDate && list.startDate <= now && now <= list.dueDate
   return (
     <div
       {...dragProps}
       {...dropProps}
       onClick={onClick}
+      title={list.startDate || list.dueDate ? `${list.name} · ${rangeLabel(list.startDate, list.dueDate)}${current ? ' (şu anki sprint)' : ''}` : undefined}
       className={`group flex cursor-pointer items-center gap-2 py-1.5 pr-1.5 ${rowBase} ${active ? rowActive : rowIdle} ${dropClass}`}
       style={{ paddingLeft: 24 + depth * 14 }}
     >
       <ListIcon size={14} style={{ color: list.color ?? undefined }} className={list.color ? 'shrink-0' : 'shrink-0 text-slate-400'} />
       <span className="flex-1 truncate">{list.name}</span>
+      {current && <span className="size-1.5 shrink-0 rounded-full bg-brand-500" />}
       {list.taskCount > 0 && <span className="text-xs text-slate-400 group-hover:hidden">{list.taskCount}</span>}
       <RowMenu>{menu}</RowMenu>
     </div>

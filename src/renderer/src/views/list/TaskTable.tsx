@@ -1,4 +1,4 @@
-import { ChevronRight, CircleCheck, Flag, GitBranch, ListChecks, Pencil, Plus, Trash2, UserPlus, X, AlignLeft } from 'lucide-react'
+import { ChevronRight, CircleCheck, Flag, GitBranch, ListChecks, Pencil, Plus, Trash2, UserPlus, X, AlignLeft, Diamond } from 'lucide-react'
 import { useMemo, useState, type DragEvent, type ReactNode } from 'react'
 import { positionBetween } from '../../../../core/position'
 import type { HierarchyList, Priority, Status, StatusType, TaskSummary, User } from '../../../../core/types'
@@ -333,6 +333,7 @@ function TaskRow({ task, cols, depth, users, lists, statusesByList, showListColu
                 onDoubleClick={() => setRenaming(true)}
                 className={`min-w-0 truncate py-1.5 text-left text-[13px] ${done ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-200'}`}
               >
+                {task.taskType === 'milestone' && <Diamond size={12} className="mr-1 inline -translate-y-px text-amber-500" />}
                 {task.title}
               </button>
               <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400">

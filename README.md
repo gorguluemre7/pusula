@@ -1,5 +1,9 @@
 # PUSULA
 
+> **EN:** PUSULA is a fully offline, ClickUp-style project & task manager for Windows (Electron + React + SQLite). It ships a local **MCP server** and a CLI so that Claude Desktop can plan work into tasks and Claude Code can pick them up from a queue and execute them automatically. The UI is in Turkish. MIT licensed.
+
+![Genel bakış](docs/screenshots/genel-bakis.png)
+
 PUSULA, Windows için tamamen çevrimdışı çalışan bir proje ve görev yöneticisidir. Bütün veriler bu bilgisayarda, tek bir SQLite dosyasında tutulur. Hesap, sunucu veya internet gerekmez.
 
 Uygulama Claude ile birlikte çalışacak şekilde tasarlandı:
@@ -27,10 +31,26 @@ Uygulama Claude ile birlikte çalışacak şekilde tasarlandı:
 
 **Özel alanlar:** metin, sayı, tarih, açılır liste ve onay kutusu.
 
+**Durum düzeni:** her listenin durumları (ad, renk, tip, sıra) düzenlenebilir. Bir listenin düzeni tek tıkla aynı klasördeki veya Alan'daki tüm listelere uygulanır (ClickUp'taki Alan durumları gibi).
+
+**Sprintler:** listelere başlangıç–bitiş tarihi verilir; liste başlığında kalan gün ve ilerleme çubuğu görünür. "Sprint listeleri oluştur" ardışık tarihli listeleri (ör. 8 haftalık plan) tek seferde açar. "Sprinti kapat" bitmeyen görevleri alt görevleriyle sonraki sprinte taşır.
+
+**Kilometre taşları:** önemli teslimler elmas simgeli, tek tarihli görevler olarak işaretlenir; Gantt'ta ve genel bakışta ayrıca listelenir.
+
+**Otomasyonlar:** "bu olunca → şunu yap" kuralları.
+- Tetikleyiciler: görev oluşturuldu, durum değişti (eski/yeni durum), kişi atandı, öncelik değişti, bitiş tarihi değişti, listeye taşındı, yorum eklendi, tüm alt görevler bitti.
+- Koşullar: öncelik, etiket, atanan kişi, görev tipi.
+- Eylemler: durum, öncelik, kişi ata/çıkar, atananları temizle, etiket ekle/kaldır, yorum yaz, listeye taşı, bitiş tarihini N gün sonraya ayarla, alt görev oluştur.
+- Uygulama, MCP ve CLI'dan yapılan tüm değişikliklerde çalışır; zincirleme kurallar sonsuz döngüye girmez. Hazır tarifler bulunur.
+
+**Durumda geçen süre:** görev panelinde her durumda ne kadar kalındığı (ClickUp "Time in Status").
+
 **Görünümler:**
 - **Liste:** gruplama (durum, öncelik, atanan), sıralama, filtreler, satır içi düzenleme, toplu işlemler ve sürükleyerek sıralama.
 - **Pano (Kanban):** sütunlar arasında sürükle-bırak, sütun daraltma ve hızlı ekleme.
 - **Takvim:** ay ve hafta görünümü. Görevi bir güne sürükleyince tarihi değişir. Kenarda tarihsiz görevler paneli bulunur.
+- **Zaman çizelgesi (Gantt):** gün/hafta/ay ölçeği, sürükleyerek taşıma ve kenarlarından uzatma, bağımlılık okları (çakışanlar kırmızı), kilometre taşları, alt görevleri daraltma.
+- **Genel bakış:** liste, klasör veya Alan için açık/biten/geciken sayıları, durum ve öncelik dağılımı, kişi başı iş yükü, son 14 gün grafiği, sprint ilerlemeleri ve kilometre taşları.
 - **Görev paneli:** sağdan açılır. Tüm alanları, alt görevleri, kontrol listesini, bağımlılıkları, ekleri, belgeleri, aktiviteyi ve yorumları gösterir.
 - **Ana sayfa:** Geciken, Bugün ve Önümüzdeki 7 gün bölümleri, ayrıca Bana atananlar.
 
@@ -67,11 +87,33 @@ Uygulama Claude ile birlikte çalışacak şekilde tasarlandı:
 - Açık, koyu ve sistem teması.
 - Çöp kutusu: geri alma ve kalıcı silme.
 
+| Liste | Zaman çizelgesi |
+|---|---|
+| ![Liste](docs/screenshots/liste.png) | ![Zaman çizelgesi](docs/screenshots/zaman-cizelgesi.png) |
+| **Durum düzeni** | **Otomasyon** |
+| ![Durumlar](docs/screenshots/durumlar.png) | ![Otomasyon](docs/screenshots/otomasyon.png) |
+
+### ClickUp ile karşılaştırma
+
+PUSULA tek kişilik, yerel kullanım için tasarlandı. İş takibiyle ilgili ClickUp özelliklerinin çoğu var; bulut ve ekip özellikleri bilerek yok.
+
+| Var | Yok (kapsam dışı) |
+|---|---|
+| Alan / Klasör / Liste hiyerarşisi, alt görevler, kontrol listeleri | Bulut senkronizasyonu, çok kullanıcılı eş zamanlı çalışma |
+| Liste, Pano, Takvim, Gantt, Genel bakış görünümleri | Sohbet, beyaz tahta, zihin haritası, formlar |
+| Özel durumlar ve durum tipleri, Alan geneline uygulama | Hedefler (Goals), iş yükü kapasite planlaması |
+| Sprint tarihleri, sprint oluşturma ve devretme | E-posta ve üçüncü parti entegrasyonları |
+| Kilometre taşları, bağımlılıklar, yinelenen görevler | Mobil uygulama |
+| Otomasyonlar, şablonlar, özel alanlar, etiketler | |
+| Zaman takibi, tahminler, durumda geçen süre | |
+| Belgeler, yorumlar, ekler, hatırlatıcılar | |
+| ClickUp CSV içe aktarma | |
+
 ---
 
 ## Kurulum
 
-1. `dist\PUSULA-Setup-<sürüm>.exe` dosyasını çalıştır. Kurulum yalnız senin kullanıcı hesabına yapılır ve yönetici izni gerekmez.
+1. GitHub **Releases** sayfasından `PUSULA-Setup-<sürüm>.exe` dosyasını indirip çalıştır. Ya da kaynaktan derle: `npm install`, ardından `npm run dist` (çıktı `dist\` klasörüne yazılır). Kurulum yalnız senin kullanıcı hesabına yapılır ve yönetici izni gerekmez.
 2. PUSULA'yı aç.
 3. Komut satırını kullanmak için **Ayarlar → Claude entegrasyonu → PATH'e ekle** düğmesine bas. Bundan sonra açılan terminallerde `pusula` komutu çalışır.
 
@@ -181,13 +223,18 @@ Döngü her görev için şunları yapar:
 | `search_tasks`, `get_task`, `get_overdue_and_today` | Görevleri arar ve getirir |
 | `create_task`, `create_tasks_bulk`, `update_task`, `move_task`, `delete_task` | Görev yazma işlemleri |
 | `add_comment`, `log_time` | Yorum ekler, süre kaydeder |
-| `create_list`, `set_workdir` | Liste oluşturur, çalışma klasörü ayarlar |
+| `create_list`, `update_list`, `set_workdir` | Liste oluşturur/günceller (sprint tarihleri dahil), çalışma klasörü ayarlar |
+| `create_sprints`, `rollover_sprint` | Tarihli sprint listeleri oluşturur, bitmeyenleri sonrakine taşır |
+| `set_statuses` | Listenin durum düzenini kurar, isterse klasöre/Alan'a uygular |
+| `get_overview` | İlerleme özeti (durum, iş yükü, geciken, sprint, kilometre taşı) |
+| `list_automations`, `create_automation`, `delete_automation` | Otomasyon kuralları |
 | `create_doc`, `update_doc`, `get_doc`, `list_docs` | Belgeler (planlar, dokümanlar) |
 | `list_agent_queue`, `claim_agent_task`, `report_agent_progress`, `complete_agent_task`, `fail_agent_task` | Ajan kuyruğu |
 
 Kolaylıklar:
 - Liste, alan ve kişi parametrelerine kimlik yerine **ad** yazılabilir (`"Görevler"`, `"Müşteri X / Sprint 1"`, `"ben"`, `"Claude Code"`).
 - Tarih olarak `bugün`, `yarın`, `+3`, `cuma`, `2026-12-31` ve `"2026-12-31 14:00"` kullanılabilir.
+- Görevler `milestone: true` ile kilometre taşı yapılabilir.
 - `create_tasks_bulk` alt görevleri, kontrol listelerini, `blocked_by` / `sequential` bağımlılıklarını ve plan belgesini **tek işlemde** oluşturur.
 
 ---
@@ -206,6 +253,9 @@ pusula task move 12 -l Arşiv
 pusula task rm 12
 pusula log 12 1s30dk
 pusula today
+pusula overview [-l liste | -s alan]          # ilerleme özeti
+pusula sprint new -s Genel -f "Demo" -n 8 --start 2027-01-04 --prefix Hafta
+pusula sprint close "Hafta 1"               # bitmeyenleri sonraki sprinte taşı
 pusula spaces
 pusula list-add "Sprint 2" -s Genel -w D:\kod\proje
 pusula workdir D:\kod\proje -l "Sprint 2"
@@ -292,7 +342,15 @@ tests/         vitest birim testleri (bellek içi SQLite)
 - Silme yumuşaktır: `deleted_at` alanı doldurulur ve çöp kutusundan geri alınabilir.
 - Her değişiklik aktivite günlüğüne kaynağıyla birlikte yazılır (`app` / `mcp` / `cli`).
 
+**Otomasyon motoru:** depolar her değişikliği aktivite günlüğüne yazar; en dıştaki işlem (transaction) başarıyla bitince bu olaylar otomasyon kurallarıyla eşleştirilir. Kuralın eylemleri ayrı bir işlemde, kaynak "automation" olarak çalışır.
+
 **Güvenlik:**
 - Arayüz `sandbox`, `contextIsolation` ve sıkı bir CSP ile çalışır.
 - Arayüz yalnız izin listesindeki çekirdek yöntemlerini çağırabilir.
 - Ekler yalnız ek klasöründen açılabilir.
+
+---
+
+## Lisans
+
+MIT. Ayrıntılar için [LICENSE](LICENSE). PUSULA bağımsız bir projedir; ClickUp ile bağlantısı yoktur.

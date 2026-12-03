@@ -1,12 +1,12 @@
 {
   "name": "pusula",
   "productName": "PUSULA",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tamamen yerel çalışan proje ve görev yönetimi uygulaması",
   "main": "out/main/index.js",
   "private": true,
-  "author": "PUSULA",
-  "license": "UNLICENSED",
+  "author": "PUSULA contributors",
+  "license": "MIT",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build && node scripts/build-node.mjs",
@@ -50,5 +50,14 @@
   "allowScripts": {
     "better-sqlite3@13.2.0": true,
     "electron-winstaller@5.4.0": true
-  }
+  },
+  "keywords": [
+    "task-manager",
+    "offline",
+    "electron",
+    "sqlite",
+    "mcp",
+    "claude",
+    "clickup-alternative"
+  ]
 }

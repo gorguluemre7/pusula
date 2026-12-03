@@ -1,4 +1,4 @@
-import { CheckSquare, ChevronLeft, ChevronRight, GitBranch, MessageSquare, Paperclip, Plus, Repeat } from 'lucide-react'
+import { CheckSquare, ChevronLeft, ChevronRight, GitBranch, MessageSquare, Paperclip, Plus, Repeat, Diamond } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import { positionBetween } from '../../../../core/position'
 import type { HierarchyList, Status, TaskSummary, User } from '../../../../core/types'
@@ -216,7 +216,10 @@ function Card({
         <span className="mt-0.5">
           <StatusDot status={task.status} size={12} />
         </span>
-        <div className={`min-w-0 flex-1 text-[13px] leading-snug ${done ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-100'}`}>{task.title}</div>
+        <div className={`min-w-0 flex-1 text-[13px] leading-snug ${done ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-slate-100'}`}>
+          {task.taskType === 'milestone' && <Diamond size={12} className="mr-1 inline -translate-y-px text-amber-500" />}
+          {task.title}
+        </div>
       </div>
       {task.tags.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">

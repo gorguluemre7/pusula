@@ -29,10 +29,16 @@ import { createTemplateRepo } from './repos/templates'
 import { createTimeRepo } from './repos/time'
 import { createImporter } from './repos/importer'
 import { createTransferRepo } from './repos/transfer'
+import { createAutomationRepo, startAutomationEngine } from './repos/automations'
+import { createReportRepo } from './repos/reports'
+import { createSprintRepo } from './repos/sprints'
 import type { Source } from './schemas'
 
 export function createCore(db: DB, source: Source = 'app') {
   const ctx = createCtx(db, source)
+  const tasks = createTaskRepo(ctx)
+  const comments = createCommentRepo(ctx)
+  startAutomationEngine(ctx, { tasks, comments })
   return {
     workspaces: createWorkspaceRepo(ctx),
     spaces: createSpaceRepo(ctx),
@@ -40,11 +46,11 @@ export function createCore(db: DB, source: Source = 'app') {
     lists: createListRepo(ctx),
     statuses: createStatusRepo(ctx),
     hierarchy: createHierarchyRepo(ctx),
-    tasks: createTaskRepo(ctx),
+    tasks,
     users: createUserRepo(ctx),
     tags: createTagRepo(ctx),
     checklist: createChecklistRepo(ctx),
-    comments: createCommentRepo(ctx),
+    comments,
     dependencies: createDependencyRepo(ctx),
     activity: createActivityRepo(ctx),
     settings: createSettingsRepo(ctx),
@@ -57,7 +63,10 @@ export function createCore(db: DB, source: Source = 'app') {
     reminders: createReminderRepo(ctx),
     templates: createTemplateRepo(ctx),
     importer: createImporter(ctx),
-    transfer: createTransferRepo(ctx)
+    transfer: createTransferRepo(ctx),
+    automations: createAutomationRepo(ctx),
+    reports: createReportRepo(ctx),
+    sprints: createSprintRepo(ctx, { tasks })
   }
 }
 

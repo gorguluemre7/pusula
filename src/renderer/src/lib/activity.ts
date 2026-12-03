@@ -13,7 +13,9 @@ const FIELD_LABELS: Record<string, string> = {
   tags: 'etiketleri',
   recurrence: 'yinelenmeyi',
   list: 'listeyi',
-  parent: 'üst görevi'
+  parent: 'üst görevi',
+  taskType: 'görev tipini',
+  statuses: 'durumları'
 }
 
 const fmt = (field: string | null, raw: string | null): string => {
@@ -27,17 +29,20 @@ const fmt = (field: string | null, raw: string | null): string => {
     }
   }
   if (field === 'estimateMin') return `${raw} dk`
+  if (field === 'taskType') return raw === 'milestone' ? 'Kilometre taşı' : 'Görev'
   if (raw.length > 60) return raw.slice(0, 57) + '…'
   return raw
 }
 
-export const SOURCE_LABEL: Record<string, string> = { app: '', mcp: 'Claude (MCP)', cli: 'CLI' }
+export const SOURCE_LABEL: Record<string, string> = { app: '', mcp: 'Claude (MCP)', cli: 'CLI', automation: 'Otomasyon' }
 
 /** Aktivite kaydını Türkçe cümleye çevirir */
 export function describeActivity(a: ActivityEntry): string {
   switch (`${a.entityType}:${a.action}`) {
     case 'task:created':
       return 'görevi oluşturdu'
+    case 'task:automation':
+      return `otomasyonu çalıştı: ${a.newValue}`
     case 'task:deleted':
       return 'görevi çöp kutusuna taşıdı'
     case 'task:restored':
@@ -93,6 +98,7 @@ export function describeActivity(a: ActivityEntry): string {
 export function actorName(a: ActivityEntry, users: User[]): string {
   if (a.entityType === 'agent') return 'Claude Code'
   if (a.source === 'mcp') return 'Claude'
+  if (a.source === 'automation') return 'Otomasyon'
   return users.find((u) => u.id === a.userId)?.name ?? 'Biri'
 }
 

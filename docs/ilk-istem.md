@@ -1,3 +1,5 @@
+> Bu dosya, projenin başlangıcında Claude Code’a verilen ilk istemdir (o aşamadaki çalışma adı "Odak"). Güncel belge için README.md’ye bakın.
+
 # Claude Code istemi: Yerel, çevrimdışı görev yönetimi uygulaması (Windows)
 
 Aşağıdaki metnin tamamını boş bir klasörde açtığın Claude Code'a yapıştır.

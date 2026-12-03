@@ -12,6 +12,13 @@ export type Route =
   | { kind: 'agent' }
   | { kind: 'settings'; section?: string }
 
+/** Ortada açılan yönetim pencereleri */
+export type DialogState =
+  | { kind: 'statuses'; listId: string }
+  | { kind: 'sprints'; spaceId: string; folderId: string | null }
+  | { kind: 'listDates'; listId: string }
+  | null
+
 export interface Toast {
   id: number
   message: string
@@ -32,6 +39,8 @@ interface UiState {
   setPalette(p: null | 'search' | 'new'): void
   shortcutsOpen: boolean
   setShortcutsOpen(v: boolean): void
+  dialog: DialogState
+  setDialog(d: DialogState): void
 }
 
 export const useUi = create<UiState>((set) => ({
@@ -44,7 +53,9 @@ export const useUi = create<UiState>((set) => ({
   palette: null,
   setPalette: (palette) => set({ palette }),
   shortcutsOpen: false,
-  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen })
+  setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+  dialog: null,
+  setDialog: (dialog) => set({ dialog })
 }))
 
 let toastSeq = 0

@@ -94,4 +94,45 @@ describe('MCP sunucusu', () => {
     expect((await call('delete_task', { task: '#1' })).error).toBe(false)
     expect(core.trash.list().length).toBeGreaterThan(0)
   })
+
+  it('sprint, durum düzeni, kilometre taşı, genel bakış ve otomasyon araçları', async () => {
+    const { call, core } = await connect()
+    const sp = await call('create_sprints', { space: 'Genel', folder: 'Demo', prefix: 'H', count: 2, start: '2026-11-23' })
+    expect(sp.json().map((l: { list: string; end: string }) => [l.list, l.end])).toEqual([
+      ['H 1', '2026-11-29'],
+      ['H 2', '2026-12-06']
+    ])
+    const st = await call('set_statuses', {
+      list: 'H 1',
+      apply_to: 'folder',
+      statuses: [
+        { name: 'yapılacak', type: 'open' },
+        { name: 'yapılıyor', type: 'active' },
+        { name: 'blocked', type: 'active', color: '#e5484d' },
+        { name: 'test', type: 'review' },
+        { name: 'submit edildi', type: 'done' }
+      ]
+    })
+    expect(st.error).toBe(false)
+    expect(st.json().appliedToOtherLists).toBe(1)
+    expect(core.statuses.list(core.lists.findByName('H 2')[0].id).map((s) => s.name)).toEqual(['yapılacak', 'yapılıyor', 'blocked', 'test', 'submit edildi'])
+
+    const auto = await call('create_automation', {
+      name: 'test olunca bana ata',
+      list: 'H 1',
+      trigger: { type: 'status_changed', to: 'test' },
+      actions: [{ type: 'add_assignee', user: 'ben' }, { type: 'add_comment', text: 'teste hazır' }]
+    })
+    expect(auto.error).toBe(false)
+    await call('create_task', { list: 'H 1', title: 'Boss faz 1', milestone: true, due: '2027-01-03' })
+    await call('create_task', { list: 'H 1', title: 'Hasar sistemi' })
+    const u = await call('update_task', { task: '#2', status: 'test' })
+    expect(u.json().assignees).toEqual(['Ben'])
+    const ov = (await call('get_overview', { space: 'Genel', folder: 'Demo' })).json()
+    expect(ov).toMatchObject({ total: 2, open: 2 })
+    expect(ov.milestones[0]).toMatchObject({ ref: '#1', title: 'Boss faz 1' })
+    expect((await call('list_automations')).json()[0].runs).toBe(1)
+    expect((await call('rollover_sprint', { list: 'H 1' })).text).toMatch(/2 görev "H 2"/)
+    expect((await call('update_list', { list: 'H 2', end: '2026-12-10' })).json().end).toBe('2026-12-10')
+  })
 })

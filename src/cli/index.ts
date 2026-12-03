@@ -300,6 +300,69 @@ program
     })
   )
 
+program
+  .command('overview')
+  .alias('rapor')
+  .description('İlerleme özeti (liste, Alan veya tümü)')
+  .option('-l, --list <liste>')
+  .option('-s, --space <alan>')
+  .option('--json')
+  .action(
+    act((o) => {
+      const ids = o.list ? [R().listId(o.list)] : core().lists.list(o.space ? { spaceId: R().spaceId(o.space) } : {}).map((l) => l.id)
+      const v = core().reports.overview(ids)
+      if (o.json) return console.log(JSON.stringify(v, null, 2))
+      const pct = v.total ? Math.round((v.done / v.total) * 100) : 0
+      console.log(`${bold('Toplam')} ${v.total}  ${green(`bitti ${v.done} (%${pct})`)}  açık ${v.open}  ${v.overdue ? red(`geciken ${v.overdue}`) : 'geciken 0'}  bugün ${v.dueToday}  7 gün ${v.dueThisWeek}`)
+      console.log(dim('Durumlar: ') + v.byStatus.map((s) => `${s.label} ${s.count}`).join(' · '))
+      if (v.byAssignee.length) console.log(dim('İş yükü:  ') + v.byAssignee.map((a) => `${a.label} ${a.count}`).join(' · ') + (v.unassigned ? ` · atanmamış ${v.unassigned}` : ''))
+      if (v.lists.length > 1 || v.lists.some((l) => l.startDate))
+        for (const l of v.lists) {
+          const bar = l.total ? '█'.repeat(Math.round((l.done / l.total) * 10)).padEnd(10, '░') : '░'.repeat(10)
+          console.log(`  ${bar} ${l.name}${l.startDate ? dim(` ${l.startDate} → ${l.dueDate ?? '?'}`) : ''}  ${l.done}/${l.total}${l.overdue ? red(` · ${l.overdue} geciken`) : ''}`)
+        }
+      for (const m of v.milestones) console.log(`  ${m.done ? green('◆') : yellow('◆')} #${m.num} ${m.title}${m.dueDate ? dim(` ${m.dueDate}`) : ''}`)
+    })
+  )
+
+const sprint = program.command('sprint').description('Sprint (tarihli liste) işlemleri')
+sprint
+  .command('new')
+  .description('Ardışık tarihli sprint listeleri oluştur')
+  .requiredOption('-s, --space <alan>')
+  .option('-f, --folder <klasör>', 'Klasör adı (yoksa oluşturulur)')
+  .option('-n, --count <sayı>', 'Sprint sayısı', '4')
+  .requiredOption('--start <tarih>', 'İlk sprintin başlangıcı')
+  .option('--length <gün>', 'Sprint uzunluğu (gün)', '7')
+  .option('--prefix <ad>', 'Liste adı öneki', 'Sprint')
+  .action(
+    act((o) => {
+      const spaceId = R().spaceId(o.space)
+      let folderId: string | null = null
+      if (o.folder) {
+        try {
+          folderId = R().folderId(o.folder, spaceId)
+        } catch {
+          folderId = core().folders.create({ spaceId, name: o.folder }).id
+        }
+      }
+      const start = parseDateInput(o.start)
+      if (!start) throw new Error('Geçersiz başlangıç tarihi')
+      const lists = core().sprints.create({ spaceId, folderId, prefix: o.prefix, count: Number(o.count), startDate: start.slice(0, 10), lengthDays: Number(o.length) })
+      for (const l of lists) console.log(`${green('+')} ${l.name} ${dim(`${l.startDate} → ${l.dueDate}`)}`)
+    })
+  )
+sprint
+  .command('close <liste>')
+  .description('Bitmeyen görevleri sonraki sprinte taşı')
+  .option('--to <liste>', 'Hedef liste (varsayılan: sıradaki sprint)')
+  .action(
+    act((list: string, o) => {
+      const r = core().sprints.rollover(R().listId(list), o.to ? R().listId(o.to) : undefined)
+      console.log(`${r.moved} görev → ${core().lists.get(r.toListId).name}`)
+    })
+  )
+
 // ---------- yapı ----------
 program
   .command('spaces')

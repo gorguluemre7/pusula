@@ -1,6 +1,6 @@
 import { addDays, addMonths, addWeeks, endOfMonth, endOfWeek, format, isSameMonth, startOfMonth, startOfWeek } from 'date-fns'
 import { tr } from 'date-fns/locale'
-import { ChevronLeft, ChevronRight, Inbox, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Inbox, Plus, Diamond } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import { daysBetween, shiftByDays } from '../../../../core/recurrence'
 import type { TaskFilterInput } from '../../../../core/schemas'
@@ -193,7 +193,10 @@ function Chip({ task, done, roomy }: { task: TaskSummary; done: boolean; roomy?:
     >
       <StatusDot status={task.status} size={10} />
       {time && <span className="text-[11px] tabular-nums text-slate-500">{time}</span>}
-      <span className="min-w-0 flex-1 truncate">{task.title}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {task.taskType === 'milestone' && <Diamond size={12} className="mr-1 inline -translate-y-px text-amber-500" />}
+        {task.title}
+      </span>
       {task.priority && task.priority <= 2 && <PriorityIcon priority={task.priority} size={11} />}
     </div>
   )

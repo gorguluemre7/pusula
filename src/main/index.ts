@@ -23,6 +23,8 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'pusula-att', privileges: { stan
 export const resourcePath = (name: string) => (app.isPackaged ? join(process.resourcesPath, name) : join(app.getAppPath(), 'resources', name))
 
 const smoke = process.env.PUSULA_SMOKE
+// Duman testi kurulu uygulamayla çakışmasın: ayrı Chromium profili ve tek-örnek kilidi
+if (smoke) app.setPath('userData', join(app.getPath('temp'), 'pusula-smoke-profile'))
 // Windows açılışında --hidden ile başlarsa doğrudan tepside bekler
 let startHidden = process.argv.includes('--hidden')
 

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bell, Bot, Copy, Database, Download, FolderOpen, HardDriveDownload, Info, LayoutTemplate, Monitor, Moon, Palette, Pencil, Plus, Sun, Trash2, Upload, Users, X, FileSpreadsheet, Terminal } from 'lucide-react'
+import { Bell, Bot, Copy, Database, Download, FolderOpen, HardDriveDownload, Info, LayoutTemplate, Monitor, Moon, Palette, Pencil, Plus, Sun, Trash2, Upload, Users, X, FileSpreadsheet, Terminal, Zap } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { HierarchyWorkspace } from '../../../core/types'
 import { Avatar } from '../components/ui/Avatar'
@@ -9,11 +9,13 @@ import { PALETTE } from '../lib/constants'
 import { toast, useUi } from '../store'
 import type { ThemeMode } from '../theme'
 import { ImportWizard } from './ImportWizard'
+import { AutomationsSection } from './Automations'
 
 const SECTIONS = [
   { id: 'general', label: 'Genel', icon: <Palette size={15} /> },
   { id: 'notify', label: 'Bildirimler', icon: <Bell size={15} /> },
   { id: 'users', label: 'Kişiler', icon: <Users size={15} /> },
+  { id: 'automations', label: 'Otomasyonlar', icon: <Zap size={15} /> },
   { id: 'claude', label: 'Claude entegrasyonu', icon: <Bot size={15} /> },
   { id: 'workdirs', label: 'Çalışma klasörleri', icon: <FolderOpen size={15} /> },
   { id: 'templates', label: 'Şablonlar', icon: <LayoutTemplate size={15} /> },
@@ -94,6 +96,7 @@ export function SettingsView({ tree, theme, onTheme, section }: { tree: Hierarch
           {active === 'general' && <General theme={theme} onTheme={onTheme} />}
           {active === 'notify' && <Notifications />}
           {active === 'users' && <People />}
+          {active === 'automations' && <AutomationsSection tree={tree} />}
           {active === 'claude' && <Claude />}
           {active === 'workdirs' && <Workdirs tree={tree} />}
           {active === 'templates' && <Templates />}

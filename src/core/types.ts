@@ -1,9 +1,9 @@
-import type { Priority, Source, StatusType } from './schemas'
+import type { AutomationActionInput, AutomationTriggerInput, Priority, Source, StatusType, TaskType } from './schemas'
 import type { Recurrence } from './recurrence'
 
 export type { Recurrence }
 
-export type { Priority, Source, StatusType }
+export type { Priority, Source, StatusType, TaskType }
 
 export interface Workspace {
   id: string
@@ -47,6 +47,9 @@ export interface List {
   description: string
   /** Ajanın çalışacağı proje klasörü (boşsa Alan'ınki) */
   workdir: string | null
+  /** Sprint / dönem aralığı */
+  startDate: string | null
+  dueDate: string | null
   position: number
   createdAt: string
   updatedAt: string
@@ -92,6 +95,7 @@ export interface TaskSummary {
   listId: string
   parentId: string | null
   title: string
+  taskType: TaskType
   status: Pick<Status, 'id' | 'name' | 'color' | 'type'>
   priority: Priority | null
   startDate: string | null
@@ -198,4 +202,78 @@ export interface TrashItem {
   id: string
   name: string
   deletedAt: string
+}
+
+// ---------- Otomasyonlar ----------
+export type AutomationTrigger = AutomationTriggerInput
+export type AutomationAction = AutomationActionInput
+export interface AutomationConditions {
+  priority?: Priority
+  tag?: string
+  assigneeId?: string
+  taskType?: TaskType
+}
+export interface Automation {
+  id: string
+  name: string
+  spaceId: string | null
+  listId: string | null
+  enabled: boolean
+  trigger: AutomationTrigger
+  conditions: AutomationConditions
+  actions: AutomationAction[]
+  runCount: number
+  lastRunAt: string | null
+  lastError: string | null
+  position: number
+  createdAt: string
+  updatedAt: string
+}
+
+// ---------- Raporlar ----------
+export interface OverviewCount {
+  key: string
+  label: string
+  color: string
+  count: number
+}
+export interface ListProgress {
+  id: string
+  name: string
+  color: string | null
+  startDate: string | null
+  dueDate: string | null
+  total: number
+  done: number
+  overdue: number
+  estimateMin: number
+  spentSec: number
+}
+export interface Overview {
+  total: number
+  open: number
+  done: number
+  overdue: number
+  dueToday: number
+  dueThisWeek: number
+  unassigned: number
+  milestones: { id: string; num: number; title: string; dueDate: string | null; done: boolean }[]
+  byStatus: OverviewCount[]
+  byPriority: OverviewCount[]
+  byAssignee: (OverviewCount & { estimateMin: number; spentSec: number })[]
+  lists: ListProgress[]
+  /** Son 14 günde gün gün tamamlanan / oluşturulan görev sayısı */
+  daily: { date: string; created: number; completed: number }[]
+  estimateMin: number
+  spentSec: number
+}
+export interface StatusDuration {
+  status: string
+  color: string | null
+  seconds: number
+  current: boolean
+}
+export interface DependencyEdge {
+  taskId: string
+  dependsOnId: string
 }

@@ -21,6 +21,7 @@ export const TAG_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6'
 /** tasks tablosunun ham satırı */
 interface TaskRow {
   id: string
+  task_type: string
   num: number
   list_id: string
   parent_id: string | null
@@ -48,6 +49,7 @@ interface SummaryRow {
   statusName: string
   statusColor: string
   statusType: Status['type']
+  taskType: string
   priority: number | null
   startDate: string | null
   dueDate: string | null
@@ -77,7 +79,7 @@ const BASE_FROM = `FROM tasks t
 /** Görev ve bağlı olduğu liste/klasör/Alan silinmemiş */
 const ALIVE = 't.deleted_at IS NULL AND l.deleted_at IS NULL AND sp.deleted_at IS NULL AND (f.id IS NULL OR f.deleted_at IS NULL)'
 
-const SUMMARY_COLS = `t.id, t.num, t.list_id AS listId, t.parent_id AS parentId, t.title,
+const SUMMARY_COLS = `t.id, t.num, t.list_id AS listId, t.parent_id AS parentId, t.title, t.task_type AS taskType,
   s.id AS statusId, s.name AS statusName, s.color AS statusColor, s.type AS statusType,
   t.priority, t.start_date AS startDate, t.due_date AS dueDate, t.estimate_min AS estimateMin,
   t.position, t.completed_at AS completedAt, t.created_at AS createdAt, t.updated_at AS updatedAt,
@@ -265,6 +267,7 @@ export function createTaskRepo(ctx: Ctx) {
       listId: r.listId,
       parentId: r.parentId,
       title: r.title,
+      taskType: r.taskType === 'milestone' ? 'milestone' : 'task',
       status: { id: r.statusId, name: r.statusName, color: r.statusColor, type: r.statusType },
       priority: r.priority as TaskSummary['priority'],
       startDate: r.startDate,
@@ -458,8 +461,8 @@ export function createTaskRepo(ctx: Ctx) {
       const now = nowIso()
       db.prepare(
         `INSERT INTO tasks (id, num, list_id, parent_id, title, description, status_id, priority, start_date, due_date,
-           estimate_min, position, recurrence, completed_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           estimate_min, position, recurrence, completed_at, created_at, updated_at, task_type)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         nextNum(),
@@ -476,7 +479,8 @@ export function createTaskRepo(ctx: Ctx) {
         d.recurrence ? JSON.stringify(d.recurrence) : null,
         status.type === 'done' ? now : null,
         now,
-        now
+        now,
+        d.taskType ?? 'task'
       )
       if (d.assigneeIds?.length) setAssignees(id, d.assigneeIds)
       if (d.tags?.length) setTags(id, list.spaceId, d.tags)
@@ -512,6 +516,7 @@ export function createTaskRepo(ctx: Ctx) {
       change('startDate', 'start_date', before.start_date, d.startDate)
       change('dueDate', 'due_date', before.due_date, d.dueDate)
       change('estimateMin', 'estimate_min', before.estimate_min, d.estimateMin)
+      change('taskType', 'task_type', before.task_type, d.taskType)
       change('position', 'position', before.position, d.position, false)
       if (d.recurrence !== undefined) change('recurrence', 'recurrence', before.recurrence, d.recurrence ? JSON.stringify(d.recurrence) : null)
       let completedNow = false

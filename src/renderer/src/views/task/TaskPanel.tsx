@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bell, Bot, CalendarDays, ChevronRight, CircleDot, Copy, Flag, FolderInput, Hash, LayoutTemplate, Maximize2, Minimize2, MoreHorizontal, Repeat, Tag, Timer, Trash2, Users, X, Hourglass } from 'lucide-react'
+import { Bell, Bot, CalendarDays, ChevronRight, CircleDot, Copy, Flag, FolderInput, Hash, LayoutTemplate, Maximize2, Minimize2, MoreHorizontal, Repeat, Tag, Timer, Trash2, Users, X, Hourglass, Diamond, History } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import type { HierarchyWorkspace } from '../../../../core/types'
 import { MarkdownEditor } from '../../components/MarkdownEditor'
@@ -264,6 +264,20 @@ export function TaskPanel({ taskId, tree }: { taskId: string; tree: HierarchyWor
               <PropRow icon={<Bot size={14} />} label="Ajan">
                 <AgentControl task={task} users={users} />
               </PropRow>
+              <PropRow icon={<Diamond size={14} />} label="Tip">
+                <div className="flex rounded-md bg-slate-100 p-0.5 text-[12px] dark:bg-slate-800">
+                  {(['task', 'milestone'] as const).map((tt) => (
+                    <button
+                      key={tt}
+                      onClick={() => tt !== task.taskType && void run(() => api.tasks.update(task.id, { taskType: tt }))}
+                      className={`flex items-center gap-1 rounded px-2 py-0.5 ${task.taskType === tt ? 'bg-white font-medium shadow-sm dark:bg-slate-700' : 'text-slate-500'}`}
+                    >
+                      {tt === 'milestone' && <Diamond size={11} className="text-amber-500" />}
+                      {tt === 'task' ? 'Görev' : 'Kilometre taşı'}
+                    </button>
+                  ))}
+                </div>
+              </PropRow>
             </div>
             <div className="mt-1">
               <CustomFieldRows task={task} />
@@ -277,6 +291,7 @@ export function TaskPanel({ taskId, tree }: { taskId: string; tree: HierarchyWor
             <Subtasks task={task} statuses={listStatuses} users={users} />
             <Checklist task={task} />
             <Dependencies task={task} />
+            <TimeInStatus taskId={task.id} statusKey={task.status.id + task.updatedAt} />
             <Attachments task={task} />
             <TaskDocs task={task} />
           </div>
@@ -301,5 +316,44 @@ function Drawer({ wide, onClose, children }: { wide: boolean; onClose(): void; c
         {children}
       </div>
     </>
+  )
+}
+
+/** Görevin her durumda geçirdiği süre (ClickUp "Time in Status") */
+function TimeInStatus({ taskId, statusKey }: { taskId: string; statusKey: string }) {
+  const { data = [] } = useQuery({ queryKey: ['timeInStatus', taskId, statusKey], queryFn: () => api.reports.timeInStatus(taskId) })
+  if (!data.length) return null
+  const total = data.reduce((a, d) => a + d.seconds, 0) || 1
+  const fmt = (sec: number) => {
+    const m = Math.round(sec / 60)
+    if (m < 60) return `${m} dk`
+    const h = Math.floor(m / 60)
+    if (h < 24) return `${h} sa ${m % 60 ? `${m % 60} dk` : ''}`.trim()
+    const d = Math.floor(h / 24)
+    return `${d} gün${h % 24 ? ` ${h % 24} sa` : ''}`
+  }
+  return (
+    <section className="mt-6">
+      <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-slate-800 dark:text-slate-200">
+        <History size={14} className="text-slate-400" /> Durumda geçen süre
+      </h3>
+      <div className="mb-2 flex h-2 gap-[2px] overflow-hidden rounded-full">
+        {data.map((d) => (
+          <div key={d.status} style={{ flex: d.seconds || 1, background: d.color ?? '#94a3b8' }} title={`${d.status}: ${fmt(d.seconds)}`} />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-600 dark:text-slate-300">
+        {data.map((d) => (
+          <span key={d.status} className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full" style={{ background: d.color ?? '#94a3b8' }} />
+            {d.status}
+            <span className="tabular-nums text-slate-400">
+              {fmt(d.seconds)} · %{Math.round((d.seconds / total) * 100)}
+              {d.current ? ' (şu an)' : ''}
+            </span>
+          </span>
+        ))}
+      </div>
+    </section>
   )
 }

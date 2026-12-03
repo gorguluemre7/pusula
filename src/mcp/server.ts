@@ -13,6 +13,8 @@ Görevler "#12" biçiminde numarayla, belgeler "D3" biçiminde anılır. Liste, 
 
 PLANLAMA (ör. Claude Desktop): Kullanıcı bir iş planı istediğinde önce list_hierarchy ile yapıyı gör. Planı create_doc ile belge olarak kaydet, uygulanacak adımları create_tasks_bulk ile görevlere dönüştür. Her görevin açıklamasına, başka bağlam olmadan uygulanabilecek kadar net talimat ve kabul ölçütleri yaz. Terminaldeki Claude Code'un otomatik yapmasını istediğin görevleri "Claude Code"a ata (assign_to_agent: true); sıralı yapılması gerekenler için sequential: true veya blocked_by kullan. Ajanın çalışacağı proje klasörünü set_workdir ile listeye/alana tanımla.
 
+SPRINT VE TAKİP: Haftalık/iki haftalık dönemler için create_sprints ile tarihli listeler oluştur; dönem bitince rollover_sprint bitmeyenleri sonrakine taşır. Önemli teslim tarihlerini milestone: true ile kilometre taşı yap. Durum düzenini set_statuses ile kur (apply_to ile tüm klasöre/alana yay). İlerleme sorulduğunda get_overview kullan. Tekrarlayan kuralları (ör. "incelemeye gelince bana ata") create_automation ile otomasyona çevir.
+
 UYGULAMA (ör. Claude Code): claim_agent_task sıradaki işi alır ve tam talimatı döndürür. İş sırasında report_agent_progress ile ilerlemeyi bildir (tamamlanan kontrol maddelerini check_items ile işaretle). Bitince complete_agent_task ile özet ver; yapamazsan fail_agent_task ile nedenini yaz. Kullanıcının onayı gereken bir karar varsa fail_agent_task ile soruyu yaz.`
 
 type Content = { content: { type: 'text'; text: string }[]; isError?: boolean }
@@ -43,6 +45,7 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
     ...(t.subtaskCount ? { subtasks: `${t.subtaskDoneCount}/${t.subtaskCount}` } : {}),
     ...(t.checklistTotal ? { checklist: `${t.checklistDone}/${t.checklistTotal}` } : {}),
     ...(t.parentId ? { parentId: t.parentId } : {}),
+    ...(t.taskType === 'milestone' ? { milestone: true } : {}),
     id: t.id
   })
   const detail = (t: TaskDetail) => {
@@ -87,8 +90,8 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
           space: s.name,
           id: s.id,
           ...(s.workdir ? { workdir: s.workdir } : {}),
-          lists: s.lists.map((l) => ({ list: l.name, id: l.id, openTasks: l.taskCount, ...(l.workdir ? { workdir: l.workdir } : {}) })),
-          folders: s.folders.map((f) => ({ folder: f.name, id: f.id, lists: f.lists.map((l) => ({ list: l.name, id: l.id, openTasks: l.taskCount, ...(l.workdir ? { workdir: l.workdir } : {}) })) }))
+          lists: s.lists.map((l) => ({ list: l.name, id: l.id, openTasks: l.taskCount, ...(l.workdir ? { workdir: l.workdir } : {}), ...(l.startDate || l.dueDate ? { sprint: `${l.startDate ?? '?'} → ${l.dueDate ?? '?'}` } : {}) })),
+          folders: s.folders.map((f) => ({ folder: f.name, id: f.id, lists: f.lists.map((l) => ({ list: l.name, id: l.id, openTasks: l.taskCount, ...(l.workdir ? { workdir: l.workdir } : {}), ...(l.startDate || l.dueDate ? { sprint: `${l.startDate ?? '?'} → ${l.dueDate ?? '?'}` } : {}) })) }))
         }))
       }))
     ),
@@ -135,6 +138,249 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
       else throw new Error('list veya space verilmeli')
       return text(path ? `Çalışma klasörü ayarlandı: ${path}` : 'Çalışma klasörü kaldırıldı')
     }
+  )
+
+  const STATUS_COLOR = { open: '#94a3b8', active: '#3b82f6', review: '#a855f7', done: '#22c55e' } as const
+  tool(
+    'update_list',
+    'Listeyi günceller: ad, açıklama, sprint başlangıç/bitiş tarihleri, çalışma klasörü. Boş metin ("") değeri temizler.',
+    { list: z.string(), name: z.string().optional(), description: z.string().optional(), start: z.string().optional(), end: z.string().optional(), workdir: z.string().optional() },
+    (a) => {
+      const id = R.listId(a.list)
+      const l = core.lists.update(id, {
+        name: a.name,
+        description: a.description,
+        startDate: a.start === undefined ? undefined : parseDateInput(a.start),
+        dueDate: a.end === undefined ? undefined : parseDateInput(a.end),
+        workdir: a.workdir === undefined ? undefined : a.workdir || null
+      })
+      return json({ list: l.name, id: l.id, start: l.startDate, end: l.dueDate, workdir: l.workdir })
+    }
+  )
+  tool(
+    'create_sprints',
+    'Ardışık tarihli sprint listeleri oluşturur (ör. 8 haftalık plan için 8 liste). Klasör yoksa oluşturur.',
+    {
+      space: z.string().describe('Alan adı veya kimliği'),
+      folder: z.string().optional().describe('Klasör adı (yoksa oluşturulur; boşsa Alan köküne)'),
+      prefix: z.string().optional().describe('Liste adı öneki (varsayılan "Sprint")'),
+      count: z.number().int().min(1).max(52),
+      start: z.string().describe('İlk sprintin başlangıç tarihi'),
+      length_days: z.number().int().min(1).max(120).optional().describe('Sprint uzunluğu (varsayılan 7)'),
+      statuses_from: z.string().optional().describe('Durumları kopyalanacak liste')
+    },
+    (a) => {
+      const spaceId = R.spaceId(a.space)
+      let folderId: string | null = null
+      if (a.folder) {
+        try {
+          folderId = R.folderId(a.folder, spaceId)
+        } catch {
+          folderId = core.folders.create({ spaceId, name: a.folder }).id
+        }
+      }
+      const start = parseDateInput(a.start)
+      if (!start) throw new Error('start geçerli bir tarih olmalı')
+      const lists = core.sprints.create({ spaceId, folderId, prefix: a.prefix, count: a.count, startDate: start.slice(0, 10), lengthDays: a.length_days, statusesFromListId: a.statuses_from ? R.listId(a.statuses_from) : undefined })
+      return json(lists.map((l) => ({ list: l.name, id: l.id, start: l.startDate, end: l.dueDate })))
+    }
+  )
+  tool(
+    'rollover_sprint',
+    'Sprinti kapatır: listedeki bitmemiş üst seviye görevleri (alt görevleriyle) sonraki sprint listesine veya verilen listeye taşır.',
+    { list: z.string(), to: z.string().optional() },
+    (a) => {
+      const r = core.sprints.rollover(R.listId(a.list), a.to ? R.listId(a.to) : undefined)
+      return text(`${r.moved} görev "${core.lists.get(r.toListId).name}" listesine taşındı`)
+    }
+  )
+  tool(
+    'set_statuses',
+    'Bir listenin durum düzenini verilen sırayla kurar. Aynı adlı durumlar korunur; listede olup burada olmayanlar silinir ve görevleri aynı tipteki duruma taşınır. apply_to ile aynı klasör veya Alan’daki tüm listelere uygulanır.',
+    {
+      list: z.string(),
+      statuses: z.array(z.object({ name: z.string(), type: z.enum(['open', 'active', 'review', 'done']), color: z.string().optional() })).min(1),
+      apply_to: z.enum(['folder', 'space']).optional()
+    },
+    (a) => {
+      const listId = R.listId(a.list)
+      if (!a.statuses.some((s) => s.type === 'done')) throw new Error('En az bir "done" tipinde durum olmalı')
+      const result = tx(() => {
+        const key = (x: string) => x.trim().toLocaleLowerCase('tr')
+        const cur = core.statuses.list(listId)
+        const ids: string[] = []
+        for (const s of a.statuses) {
+          const color = s.color && /^#[0-9a-fA-F]{6}$/.test(s.color) ? s.color : STATUS_COLOR[s.type]
+          const ex = cur.find((c) => key(c.name) === key(s.name))
+          ids.push(ex ? core.statuses.update(ex.id, { name: s.name.trim(), type: s.type, color: s.color ? color : ex.color }).id : core.statuses.create(listId, { name: s.name.trim(), type: s.type, color }).id)
+        }
+        for (const extra of cur.filter((c) => !ids.includes(c.id))) {
+          const now = core.statuses.list(listId).filter((x) => ids.includes(x.id))
+          core.statuses.remove(extra.id, (now.find((x) => x.type === extra.type) ?? now[0]).id)
+        }
+        core.statuses.reorder(listId, ids)
+        let applied = 0
+        if (a.apply_to) {
+          const l = core.lists.get(listId)
+          const targets = core.lists.list(a.apply_to === 'folder' ? { spaceId: l.spaceId, folderId: l.folderId } : { spaceId: l.spaceId }).map((x) => x.id)
+          applied = core.statuses.applyToLists(listId, targets)
+        }
+        return applied
+      })
+      return json({ statuses: core.statuses.list(listId).map((s) => ({ name: s.name, type: s.type })), appliedToOtherLists: result })
+    }
+  )
+  tool(
+    'get_overview',
+    'Bir liste, klasör veya Alan için ilerleme özeti: açık/biten/geciken sayıları, durum ve kişi dağılımı, sprint ilerlemesi, kilometre taşları. Hiçbiri verilmezse tümü.',
+    { list: z.string().optional(), folder: z.string().optional(), space: z.string().optional() },
+    (a) => {
+      let listIds: string[]
+      if (a.list) listIds = [R.listId(a.list)]
+      else if (a.space && a.folder) listIds = core.lists.list({ folderId: R.folderId(a.folder, R.spaceId(a.space)) }).map((l) => l.id)
+      else if (a.space) listIds = core.lists.list({ spaceId: R.spaceId(a.space) }).map((l) => l.id)
+      else listIds = core.lists.list().map((l) => l.id)
+      const o = core.reports.overview(listIds)
+      return json({
+        total: o.total,
+        open: o.open,
+        done: o.done,
+        completion: o.total ? `%${Math.round((o.done / o.total) * 100)}` : '—',
+        overdue: o.overdue,
+        dueToday: o.dueToday,
+        dueThisWeek: o.dueThisWeek,
+        unassigned: o.unassigned,
+        byStatus: Object.fromEntries(o.byStatus.map((s) => [s.label, s.count])),
+        workload: Object.fromEntries(o.byAssignee.map((x) => [x.label, x.count])),
+        lists: o.lists.map((l) => ({ list: l.name, sprint: l.startDate || l.dueDate ? `${l.startDate ?? '?'} → ${l.dueDate ?? '?'}` : undefined, done: `${l.done}/${l.total}`, overdue: l.overdue })),
+        milestones: o.milestones.map((m) => ({ ref: `#${m.num}`, title: m.title, due: m.dueDate, done: m.done }))
+      })
+    },
+    ro
+  )
+
+  // ---------- Otomasyonlar ----------
+  tool(
+    'list_automations',
+    'Otomasyon kurallarını listeler.',
+    {},
+    () =>
+      json(
+        core.automations.list().map((r) => ({
+          id: r.id,
+          name: r.name,
+          enabled: r.enabled,
+          scope: r.listId ? `liste: ${core.lists.get(r.listId).name}` : r.spaceId ? `alan: ${core.spaces.get(r.spaceId).name}` : 'her yer',
+          trigger: r.trigger,
+          conditions: r.conditions,
+          actions: r.actions,
+          runs: r.runCount,
+          ...(r.lastError ? { lastError: r.lastError } : {})
+        }))
+      ),
+    ro
+  )
+  const autoAction = z.object({
+    type: z.enum(['set_status', 'set_priority', 'add_assignee', 'remove_assignee', 'clear_assignees', 'add_tag', 'remove_tag', 'add_comment', 'move_to_list', 'set_due_in', 'create_subtask']),
+    status: z.string().optional(),
+    priority: z.string().optional(),
+    user: z.string().optional().describe('Kişi adı, "ben" veya "Claude Code"'),
+    tag: z.string().optional(),
+    text: z.string().optional(),
+    list: z.string().optional(),
+    days: z.number().int().optional(),
+    title: z.string().optional()
+  })
+  tool(
+    'create_automation',
+    'Otomasyon kuralı oluşturur: tetikleyici olunca eylemleri çalıştırır. Tetikleyiciler: task_created, status_changed (from/to durum adı), assignee_added (user), priority_changed (priority), due_date_changed, task_moved (list), comment_added, subtasks_done (eylemler üst göreve uygulanır).',
+    {
+      name: z.string(),
+      list: z.string().optional().describe('Yalnız bu listede çalışsın'),
+      space: z.string().optional().describe('Yalnız bu Alan’da çalışsın'),
+      trigger: z.object({
+        type: z.enum(['task_created', 'status_changed', 'assignee_added', 'priority_changed', 'task_moved', 'comment_added', 'subtasks_done', 'due_date_changed']),
+        from: z.string().optional(),
+        to: z.string().optional(),
+        user: z.string().optional(),
+        priority: z.string().optional(),
+        list: z.string().optional()
+      }),
+      conditions: z.object({ priority: z.string().optional(), tag: z.string().optional(), assignee: z.string().optional(), milestone: z.boolean().optional() }).optional(),
+      actions: z.array(autoAction).min(1).max(10)
+    },
+    (a) => {
+      const t = a.trigger
+      const trigger =
+        t.type === 'status_changed'
+          ? { type: t.type, from: t.from, to: t.to }
+          : t.type === 'assignee_added'
+            ? { type: t.type, userId: t.user ? R.userId(t.user) : undefined }
+            : t.type === 'priority_changed'
+              ? { type: t.type, ...(t.priority !== undefined ? { to: parsePriorityInput(t.priority) ?? null } : {}) }
+              : t.type === 'task_moved'
+                ? { type: t.type, listId: t.list ? R.listId(t.list) : undefined }
+                : { type: t.type }
+      const actions = a.actions.map((x) => {
+        const need = <T,>(v: T | undefined, what: string): T => {
+          if (v === undefined || v === '') throw new Error(`${x.type} için ${what} gerekli`)
+          return v
+        }
+        switch (x.type) {
+          case 'set_status':
+            return { type: x.type, status: need(x.status, 'status') }
+          case 'set_priority':
+            return { type: x.type, priority: parsePriorityInput(x.priority) ?? null }
+          case 'add_assignee':
+          case 'remove_assignee':
+            return { type: x.type, userId: R.userId(need(x.user, 'user')) }
+          case 'add_tag':
+          case 'remove_tag':
+            return { type: x.type, tag: need(x.tag, 'tag') }
+          case 'add_comment':
+            return { type: x.type, text: need(x.text, 'text') }
+          case 'move_to_list':
+            return { type: x.type, listId: R.listId(need(x.list, 'list')) }
+          case 'set_due_in':
+            return { type: x.type, days: x.days ?? 0 }
+          case 'create_subtask':
+            return { type: x.type, title: need(x.title, 'title') }
+          default:
+            return { type: x.type }
+        }
+      })
+      const c = a.conditions
+      const r = core.automations.create({
+        name: a.name,
+        listId: a.list ? R.listId(a.list) : null,
+        spaceId: a.space ? R.spaceId(a.space) : null,
+        trigger: trigger as never,
+        conditions: c
+          ? {
+              ...(c.priority ? { priority: parsePriorityInput(c.priority) ?? undefined } : {}),
+              ...(c.tag ? { tag: c.tag } : {}),
+              ...(c.assignee ? { assigneeId: R.userId(c.assignee) } : {}),
+              ...(c.milestone !== undefined ? { taskType: c.milestone ? ('milestone' as const) : ('task' as const) } : {})
+            }
+          : {},
+        actions: actions as never
+      })
+      return json({ created: r.name, id: r.id })
+    }
+  )
+  tool(
+    'delete_automation',
+    'Otomasyonu siler veya enabled verilirse açar/kapatır.',
+    { id: z.string(), enabled: z.boolean().optional() },
+    (a) => {
+      if (a.enabled !== undefined) {
+        core.automations.update(a.id, { enabled: a.enabled })
+        return text(a.enabled ? 'Otomasyon açıldı' : 'Otomasyon kapatıldı')
+      }
+      core.automations.remove(a.id)
+      return text('Otomasyon silindi')
+    },
+    { destructiveHint: true }
   )
 
   // ---------- Görevler ----------
@@ -197,9 +443,10 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
     assignees: z.array(z.string()).optional().describe('Kişi adları; "Claude Code" ajanı'),
     tags: z.array(z.string()).optional(),
     estimate_minutes: z.number().int().optional(),
-    checklist: z.array(z.string()).optional().describe('Kontrol listesi maddeleri')
+    checklist: z.array(z.string()).optional().describe('Kontrol listesi maddeleri'),
+    milestone: z.boolean().optional().describe('Kilometre taşı (tek tarihli önemli hedef)')
   }
-  type TaskInput = { title: string; description?: string; status?: string; priority?: string; due?: string; start?: string; assignees?: string[]; tags?: string[]; estimate_minutes?: number; checklist?: string[] }
+  type TaskInput = { title: string; description?: string; status?: string; priority?: string; due?: string; start?: string; assignees?: string[]; tags?: string[]; estimate_minutes?: number; checklist?: string[]; milestone?: boolean }
   const createOne = (listId: string, t: TaskInput, parentId: string | null, extraAssignees: string[] = []) => {
     const created = core.tasks.create({
       listId,
@@ -212,7 +459,8 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
       startDate: parseDateInput(t.start),
       assigneeIds: [...new Set([...R.userIds(t.assignees), ...extraAssignees])],
       tags: t.tags,
-      estimateMin: t.estimate_minutes ?? null
+      estimateMin: t.estimate_minutes ?? null,
+      taskType: t.milestone ? 'milestone' : undefined
     })
     for (const c of t.checklist ?? []) core.checklist.add({ taskId: created.id, text: c })
     return created
@@ -288,6 +536,7 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
       due: z.string().optional(),
       start: z.string().optional(),
       estimate_minutes: z.number().int().nullable().optional(),
+      milestone: z.boolean().optional(),
       add_assignees: z.array(z.string()).optional(),
       remove_assignees: z.array(z.string()).optional(),
       add_tags: z.array(z.string()).optional(),
@@ -308,6 +557,7 @@ export function createMcpServer(core: Core, opts: { version?: string; tx?: <T>(f
         dueDate: a.due === undefined ? undefined : parseDateInput(a.due),
         startDate: a.start === undefined ? undefined : parseDateInput(a.start),
         estimateMin: a.estimate_minutes,
+        taskType: a.milestone === undefined ? undefined : a.milestone ? 'milestone' : 'task',
         addAssigneeIds: a.add_assignees ? R.userIds(a.add_assignees) : undefined,
         removeAssigneeIds: a.remove_assignees ? R.userIds(a.remove_assignees) : undefined,
         addTags: a.add_tags,

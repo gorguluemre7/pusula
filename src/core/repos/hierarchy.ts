@@ -38,7 +38,8 @@ const SPACE_COLS = `id, workspace_id AS workspaceId, name, color, icon, workdir,
   created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`
 const FOLDER_COLS = `id, space_id AS spaceId, name, color, position,
   created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`
-const LIST_COLS = `id, space_id AS spaceId, folder_id AS folderId, name, color, description, workdir, position,
+const LIST_COLS = `id, space_id AS spaceId, folder_id AS folderId, name, color, description, workdir,
+  start_date AS startDate, due_date AS dueDate, position,
   created_at AS createdAt, updated_at AS updatedAt, deleted_at AS deletedAt`
 const STATUS_COLS = 'id, list_id AS listId, name, color, type, position'
 
@@ -255,6 +256,53 @@ export function createStatusRepo(ctx: Ctx) {
         )
         db.prepare('DELETE FROM statuses WHERE id = ?').run(id)
       }),
+    /**
+     * Kaynak listenin durum düzenini hedef listelere uygular (ClickUp'taki "Alan durumları" gibi).
+     * Aynı adlı durumlar güncellenir, eksikler eklenir; fazlalar silinir ve görevleri aynı tipteki duruma taşınır.
+     */
+    applyToLists: (sourceListId: string, targetListIds: string[]): number =>
+      ctx.tx(() => {
+        const src = list(sourceListId)
+        if (!src.length) throw new ValidationError('Kaynak listenin durumu yok')
+        const key = (n: string) => n.trim().toLocaleLowerCase('tr')
+        let changed = 0
+        for (const listId of new Set(targetListIds)) {
+          if (listId === sourceListId) continue
+          const cur = list(listId)
+          const byName = new Map(cur.map((c) => [key(c.name), c]))
+          const kept: Status[] = []
+          src.forEach((s, i) => {
+            const pos = (i + 1) * 1024
+            const ex = byName.get(key(s.name))
+            if (ex) {
+              db.prepare('UPDATE statuses SET name = ?, color = ?, type = ?, position = ? WHERE id = ?').run(s.name, s.color, s.type, pos, ex.id)
+              if ((s.type === 'done') !== (ex.type === 'done')) {
+                if (s.type === 'done') db.prepare('UPDATE tasks SET completed_at = ? WHERE status_id = ? AND completed_at IS NULL').run(nowIso(), ex.id)
+                else db.prepare('UPDATE tasks SET completed_at = NULL WHERE status_id = ?').run(ex.id)
+              }
+              kept.push({ ...ex, name: s.name, color: s.color, type: s.type })
+              byName.delete(key(s.name))
+            } else {
+              const nid = newId()
+              db.prepare('INSERT INTO statuses (id, list_id, name, color, type, position) VALUES (?, ?, ?, ?, ?, ?)').run(nid, listId, s.name, s.color, s.type, pos)
+              kept.push({ id: nid, listId, name: s.name, color: s.color, type: s.type, position: pos })
+            }
+          })
+          for (const extra of byName.values()) {
+            const target = kept.find((k) => k.type === extra.type) ?? kept[0]
+            db.prepare("UPDATE tasks SET status_id = ?, completed_at = CASE WHEN ? = 'done' THEN COALESCE(completed_at, ?) ELSE NULL END WHERE status_id = ?").run(
+              target.id,
+              target.type,
+              nowIso(),
+              extra.id
+            )
+            db.prepare('DELETE FROM statuses WHERE id = ?').run(extra.id)
+          }
+          ctx.log({ entityType: 'list', entityId: listId, action: 'updated', field: 'statuses', newValue: src.map((s) => s.name) })
+          changed++
+        }
+        return changed
+      }),
     /** Durumları verilen sıraya dizer */
     reorder: (listId: string, orderedIds: string[]): Status[] =>
       ctx.tx(() => {
@@ -313,8 +361,8 @@ export function createListRepo(ctx: Ctx) {
         const id = newId()
         const now = nowIso()
         db.prepare(
-          `INSERT INTO lists (id, space_id, folder_id, name, color, description, workdir, position, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO lists (id, space_id, folder_id, name, color, description, workdir, start_date, due_date, position, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           id,
           place.spaceId,
@@ -323,6 +371,8 @@ export function createListRepo(ctx: Ctx) {
           d.color ?? null,
           d.description ?? '',
           d.workdir ?? null,
+          d.startDate ?? null,
+          d.dueDate ?? null,
           nextPosition(ctx, 'lists', 'space_id = ? AND folder_id IS ?', place.spaceId, place.folderId),
           now,
           now
@@ -349,6 +399,8 @@ export function createListRepo(ctx: Ctx) {
           color: 'color',
           description: 'description',
           workdir: 'workdir',
+          startDate: 'start_date',
+          dueDate: 'due_date',
           spaceId: 'space_id',
           folderId: 'folder_id',
           position: 'position'
@@ -377,7 +429,8 @@ export function createHierarchyRepo(ctx: Ctx) {
       const folders = db.prepare(`SELECT ${FOLDER_COLS} FROM folders WHERE deleted_at IS NULL ORDER BY position`).all() as Folder[]
       const lists = db
         .prepare(
-          `SELECT l.id, l.space_id AS spaceId, l.folder_id AS folderId, l.name, l.color, l.description, l.workdir, l.position,
+          `SELECT l.id, l.space_id AS spaceId, l.folder_id AS folderId, l.name, l.color, l.description, l.workdir,
+             l.start_date AS startDate, l.due_date AS dueDate, l.position,
              l.created_at AS createdAt, l.updated_at AS updatedAt, l.deleted_at AS deletedAt,
              (SELECT COUNT(*) FROM tasks t JOIN statuses s ON s.id = t.status_id
                WHERE t.list_id = l.id AND t.deleted_at IS NULL AND s.type <> 'done') AS taskCount

@@ -14,6 +14,7 @@ import { TaskPanel } from './views/task/TaskPanel'
 import { SettingsView } from './views/Settings'
 import { CommandPalette } from './components/CommandPalette'
 import { ShortcutsDialog, useGlobalKeys } from './components/Global'
+import { Dialogs } from './components/SprintDialogs'
 
 export function App() {
   return (
@@ -48,6 +49,7 @@ function Shell() {
       {openTaskId && <TaskPanel key={openTaskId} taskId={openTaskId} tree={tree} />}
       <CommandPalette tree={tree} theme={theme} onTheme={setTheme} />
       <ShortcutsDialog />
+      <Dialogs />
       <Toasts />
     </div>
   )
