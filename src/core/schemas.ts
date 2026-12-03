@@ -116,6 +116,12 @@ export const TaskUpdate = z.object({
   estimateMin: z.number().int().min(0).nullable().optional(),
   assigneeIds: z.array(id).optional(),
   tags: z.array(z.string().trim().min(1).max(60)).optional(),
+  /** Mevcut etiketlere ekle / çıkar (tags ile birlikte kullanılmaz) */
+  addTags: z.array(z.string().trim().min(1).max(60)).optional(),
+  removeTags: z.array(z.string().trim().min(1).max(60)).optional(),
+  /** Mevcut atananlara ekle / çıkar */
+  addAssigneeIds: z.array(id).optional(),
+  removeAssigneeIds: z.array(id).optional(),
   position: z.number().optional()
 })
 export type TaskUpdateInput = z.input<typeof TaskUpdate>

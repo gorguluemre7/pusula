@@ -263,3 +263,38 @@ describe('görevler — filtreleme, arama, sıralama', () => {
     expect(core.tasks.list({ listId, limit: 2, offset: 2 })).toHaveLength(2)
   })
 })
+
+describe('görevler — toplu işlemler ve ekle/çıkar', () => {
+  it('etiket ve atananları mevcutlara ekler / çıkarır', () => {
+    const { core, listId, meId } = setup()
+    const ali = core.users.create({ name: 'Ali' })
+    const t = core.tasks.create({ listId, title: 'T', tags: ['a', 'b'], assigneeIds: [meId] })
+    let u = core.tasks.update(t.id, { addTags: ['c'], removeTags: ['A'], addAssigneeIds: [ali.id] })
+    expect(u.tags.map((x) => x.name)).toEqual(['b', 'c'])
+    expect(u.assigneeIds.sort()).toEqual([meId, ali.id].sort())
+    u = core.tasks.update(t.id, { removeAssigneeIds: [meId] })
+    expect(u.assigneeIds).toEqual([ali.id])
+  })
+
+  it('toplu günceller, taşır ve siler', () => {
+    const { core, listId, spaceId } = setup()
+    const ids = ['A', 'B', 'C'].map((title) => core.tasks.create({ listId, title }).id)
+    const done = core.tasks.bulkUpdate(ids.slice(0, 2), { status: 'done', priority: 1 })
+    expect(done.map((t) => [t.status.type, t.priority])).toEqual([
+      ['done', 1],
+      ['done', 1]
+    ])
+    const other = core.lists.create({ spaceId, name: 'Diğer' })
+    core.tasks.bulkMove([ids[2]], { listId: other.id })
+    expect(core.tasks.list({ listId: other.id })).toHaveLength(1)
+    core.tasks.bulkRemove(ids)
+    expect(core.tasks.count({ spaceId })).toBe(0)
+  })
+
+  it('geçersiz bir öğe varsa toplu işlem hiç uygulanmaz', () => {
+    const { core, listId } = setup()
+    const a = core.tasks.create({ listId, title: 'A' })
+    expect(() => core.tasks.bulkUpdate([a.id, 'yok'], { priority: 1 })).toThrow()
+    expect(core.tasks.get(a.id).priority).toBeNull()
+  })
+})

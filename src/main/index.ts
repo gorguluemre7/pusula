@@ -1,5 +1,5 @@
 import { app, BrowserWindow, shell } from 'electron'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openCore } from '../core'
 import { registerIpc } from './ipc'
@@ -60,6 +60,15 @@ function createWindow(): void {
     mainWindow.webContents.on('console-message', (e) => console.log('[renderer]', e.level, e.message))
     mainWindow.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
+        const script = process.env.PUSULA_SMOKE_JS
+        if (script) {
+          try {
+            await mainWindow!.webContents.executeJavaScript(readFileSync(script, 'utf8'))
+          } catch (e) {
+            console.log('[smoke] betik hatası:', e)
+          }
+          await new Promise((r) => setTimeout(r, 1200))
+        }
         const img = await mainWindow!.webContents.capturePage()
         writeFileSync(smoke, img.toPNG())
         app.quit()

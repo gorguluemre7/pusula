@@ -414,6 +414,15 @@ export function createTaskRepo(ctx: Ctx) {
       const id = resolveRef(ref)
       const before = raw(id)
       const d = parse(TaskUpdate, input)
+      // Ekle/çıkar biçimindeki alanları tam listeye çevir
+      if (d.addAssigneeIds || d.removeAssigneeIds) {
+        const cur = d.assigneeIds ?? (db.prepare('SELECT user_id AS u FROM task_assignees WHERE task_id = ?').all(id) as { u: string }[]).map((r) => r.u)
+        d.assigneeIds = [...new Set([...cur, ...(d.addAssigneeIds ?? [])])].filter((u) => !d.removeAssigneeIds?.includes(u))
+      }
+      if (d.addTags || d.removeTags) {
+        const rm = (d.removeTags ?? []).map((t) => t.toLocaleLowerCase('tr'))
+        d.tags = [...(d.tags ?? currentTagNames(id)), ...(d.addTags ?? [])].filter((t) => !rm.includes(t.toLocaleLowerCase('tr')))
+      }
       const sets: string[] = []
       const vals: unknown[] = []
       const change = (field: string, column: string, oldV: unknown, newV: unknown, log = true) => {
@@ -561,5 +570,12 @@ export function createTaskRepo(ctx: Ctx) {
       return get(id)
     })
 
-  return { list, count, get, summary, create, update, move, remove, restore, resolveRef, resolveStatus }
+  /** Birden çok görevi aynı değişiklikle günceller (tek transaction) */
+  const bulkUpdate = (refs: (string | number)[], input: TaskUpdateInput): TaskSummary[] =>
+    ctx.tx(() => refs.map((r) => summary(update(r, input).id)))
+  const bulkMove = (refs: (string | number)[], input: TaskMoveInput): TaskSummary[] =>
+    ctx.tx(() => refs.map((r) => summary(move(r, input).id)))
+  const bulkRemove = (refs: (string | number)[]): void => ctx.tx(() => refs.forEach((r) => remove(r)))
+
+  return { list, count, get, summary, create, update, move, remove, restore, bulkUpdate, bulkMove, bulkRemove, resolveRef, resolveStatus }
 }

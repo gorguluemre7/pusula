@@ -210,6 +210,8 @@ export function createStatusRepo(ctx: Ctx) {
   return {
     get,
     list,
+    /** Tüm listelerin durumları (Alan görünümünde farklı listelerin görevleri için) */
+    all: (): Status[] => db.prepare(`SELECT ${STATUS_COLS} FROM statuses ORDER BY list_id, position`).all() as Status[],
     create: (listId: string, input: z.input<typeof StatusInput>): Status =>
       ctx.tx(() => {
         const d = parse(StatusInput, input)

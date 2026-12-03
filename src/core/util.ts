@@ -3,15 +3,7 @@ import { randomUUID } from 'node:crypto'
 export const newId = (): string => randomUUID()
 export const nowIso = (): string => new Date().toISOString()
 
-/** İki komşu arasına yerleştirmek için sıra değeri üretir (sürükle-bırak). */
-export function positionBetween(before: number | null | undefined, after: number | null | undefined): number {
-  const b = before ?? null
-  const a = after ?? null
-  if (b === null && a === null) return 1024
-  if (b === null) return a! - 1024
-  if (a === null) return b + 1024
-  return (b + a) / 2
-}
+export { positionBetween } from './position'
 
 export class NotFoundError extends Error {
   constructor(what: string, id: string) {
