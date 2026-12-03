@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcResult } from '../main/ipc'
 
 // Ana süreçten izinli yöntem listesini al ve her biri için IPC köprüsü kur
@@ -23,7 +23,14 @@ for (const [ns, names] of Object.entries(methods)) {
 const api = {
   core,
   app: {
-    info: (): Promise<{ version: string; dbPath: string }> => ipcRenderer.invoke('app:info')
+    info: (): Promise<{ version: string; dbPath: string; dataDir: string }> => ipcRenderer.invoke('app:info'),
+    pickFiles: (): Promise<string[]> => ipcRenderer.invoke('app:pickFiles'),
+    pickFolder: (title?: string): Promise<string | null> => ipcRenderer.invoke('app:pickFolder', title),
+    openAttachment: (path: string): Promise<void> => ipcRenderer.invoke('app:openAttachment', path),
+    showInFolder: (path: string): Promise<void> => ipcRenderer.invoke('app:showInFolder', path),
+    openExternal: (url: string): Promise<void> => ipcRenderer.invoke('app:openExternal', url),
+    /** Sürükle-bırakılan dosyanın diskteki yolu */
+    pathForFile: (file: File): string => webUtils.getPathForFile(file)
   },
   /** Dış kaynaklı (MCP/CLI) veritabanı değişikliklerini dinler; aboneliği iptal eden fonksiyon döner */
   onDbChanged: (cb: () => void): (() => void) => {

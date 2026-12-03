@@ -1,6 +1,7 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { resolve, sep } from 'node:path'
 import type { Core } from '../core'
-import { dbPath } from '../core/paths'
+import { attachmentsDir, dataDir, dbPath } from '../core/paths'
 
 export interface IpcResult<T = unknown> {
   ok: boolean
@@ -39,5 +40,27 @@ export function registerIpc(core: Core, info: { version: string }): void {
     }
   })
 
-  ipcMain.handle('app:info', () => ({ version: info.version, dbPath: dbPath() }))
+  ipcMain.handle('app:info', () => ({ version: info.version, dbPath: dbPath(), dataDir: dataDir() }))
+
+  ipcMain.handle('app:pickFiles', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const r = await dialog.showOpenDialog(win!, { title: 'Dosya ekle', properties: ['openFile', 'multiSelections'] })
+    return r.canceled ? [] : r.filePaths
+  })
+  ipcMain.handle('app:pickFolder', async (e, title?: string) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const r = await dialog.showOpenDialog(win!, { title: title ?? 'Klasör seç', properties: ['openDirectory'] })
+    return r.canceled ? null : r.filePaths[0]
+  })
+  // Yalnız veri klasöründeki dosyalar (ekler) açılabilir
+  ipcMain.handle('app:openAttachment', async (_e, p: string) => {
+    const full = resolve(p)
+    if (!full.startsWith(resolve(attachmentsDir()) + sep)) throw new Error('İzin verilmeyen yol')
+    const err = await shell.openPath(full)
+    if (err) throw new Error(err)
+  })
+  ipcMain.handle('app:showInFolder', (_e, p: string) => shell.showItemInFolder(resolve(p)))
+  ipcMain.handle('app:openExternal', (_e, url: string) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) return shell.openExternal(url)
+  })
 }

@@ -8,6 +8,9 @@ import { useTheme } from './theme'
 import { Home, MyTasks } from './views/Home'
 import { ScopeView } from './views/ScopeView'
 import { Trash } from './views/Trash'
+import { DocsView } from './views/Docs'
+import { AgentView } from './views/AgentView'
+import { TaskPanel } from './views/task/TaskPanel'
 
 export function App() {
   return (
@@ -21,6 +24,7 @@ function Shell() {
   const [theme, setTheme] = useTheme()
   const { data: tree = [] } = useTree()
   const route = useUi((s) => s.route)
+  const openTaskId = useUi((s) => s.openTaskId)
 
   // MCP / CLI başka süreçten değişiklik yaparsa her şeyi tazele
   useEffect(() => window.pusula.onDbChanged(() => void refreshAll()), [])
@@ -32,8 +36,11 @@ function Shell() {
         {route.kind === 'home' && <Home tree={tree} />}
         {route.kind === 'my' && <MyTasks tree={tree} />}
         {route.kind === 'trash' && <Trash />}
+        {route.kind === 'agent' && <AgentView />}
+        {(route.kind === 'docs' || route.kind === 'doc') && <DocsView tree={tree} selectedId={route.kind === 'doc' ? route.id : null} spaceId={route.kind === 'docs' ? route.spaceId : undefined} />}
         {(route.kind === 'list' || route.kind === 'folder' || route.kind === 'space') && <ScopeView key={route.id} tree={tree} kind={route.kind} id={route.id} />}
       </main>
+      {openTaskId && <TaskPanel key={openTaskId} taskId={openTaskId} tree={tree} />}
       <Toasts />
     </div>
   )

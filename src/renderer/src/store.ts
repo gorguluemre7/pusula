@@ -7,6 +7,9 @@ export type Route =
   | { kind: 'list'; id: string }
   | { kind: 'folder'; id: string }
   | { kind: 'space'; id: string }
+  | { kind: 'docs'; spaceId?: string }
+  | { kind: 'doc'; id: string }
+  | { kind: 'agent' }
 
 export interface Toast {
   id: number

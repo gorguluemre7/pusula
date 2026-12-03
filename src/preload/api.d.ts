@@ -9,7 +9,15 @@ export type CoreApi = {
 
 export interface PusulaApi {
   core: CoreApi
-  app: { info(): Promise<{ version: string; dbPath: string }> }
+  app: {
+    info(): Promise<{ version: string; dbPath: string; dataDir: string }>
+    pickFiles(): Promise<string[]>
+    pickFolder(title?: string): Promise<string | null>
+    openAttachment(path: string): Promise<void>
+    showInFolder(path: string): Promise<void>
+    openExternal(url: string): Promise<void>
+    pathForFile(file: File): string
+  }
   onDbChanged(cb: () => void): () => void
 }
 

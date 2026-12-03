@@ -1,4 +1,7 @@
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, net, protocol, shell } from 'electron'
+import { pathToFileURL } from 'node:url'
+import { resolve, sep } from 'node:path'
+import { attachmentsDir } from '../core/paths'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { openCore } from '../core'
@@ -6,6 +9,9 @@ import { registerIpc } from './ipc'
 import { watchExternalChanges } from './dbWatcher'
 
 let mainWindow: BrowserWindow | null = null
+
+// Ek önizlemeleri için yalnız ek klasörünü sunan protokol: pusula-att://file/<görev>/<dosya>
+protocol.registerSchemesAsPrivileged([{ scheme: 'pusula-att', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -18,6 +24,13 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    protocol.handle('pusula-att', (req) => {
+      const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '')
+      const root = resolve(attachmentsDir())
+      const full = resolve(root, rel)
+      if (!full.startsWith(root + sep)) return new Response('Yasak', { status: 403 })
+      return net.fetch(pathToFileURL(full).toString())
+    })
     const { db, core } = openCore('app')
     registerIpc(core, { version: app.getVersion() })
     createWindow()

@@ -341,6 +341,14 @@ export function createAgentRepo(ctx: Ctx) {
            FROM agent_runs r JOIN tasks t ON t.id = r.task_id WHERE r.status = 'running' ORDER BY r.started_at`
         )
         .all() as (AgentRun & { taskNum: number; taskTitle: string })[],
+    /** Son çalıştırmalar (geçmiş) */
+    recent: (limit = 30): (AgentRun & { taskNum: number; taskTitle: string })[] =>
+      db
+        .prepare(
+          `SELECT ${runCols('r.')}, t.num AS taskNum, t.title AS taskTitle
+           FROM agent_runs r JOIN tasks t ON t.id = r.task_id ORDER BY r.started_at DESC LIMIT ?`
+        )
+        .all(limit) as (AgentRun & { taskNum: number; taskTitle: string })[],
     recoverStale
   }
 }

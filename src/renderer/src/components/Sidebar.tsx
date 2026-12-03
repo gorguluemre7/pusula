@@ -1,5 +1,7 @@
 import {
+  Bot,
   ChevronRight,
+  FileText,
   Compass,
   Folder,
   FolderPlus,
@@ -218,6 +220,8 @@ export function Sidebar({ tree, theme, onTheme, onSearch }: Props) {
       <nav className="space-y-0.5 px-2">
         <NavItem icon={<Home size={16} />} label={tr.nav.home} active={route.kind === 'home'} onClick={() => navigate({ kind: 'home' })} />
         <NavItem icon={<UserCheck size={16} />} label={tr.nav.myTasks} active={route.kind === 'my'} onClick={() => navigate({ kind: 'my' })} />
+        <NavItem icon={<FileText size={16} />} label="Belgeler" active={route.kind === 'docs' || route.kind === 'doc'} onClick={() => navigate({ kind: 'docs' })} />
+        <NavItem icon={<Bot size={16} />} label="Claude Code ajanı" active={route.kind === 'agent'} onClick={() => navigate({ kind: 'agent' })} />
         <NavItem icon={<Search size={16} />} label={tr.nav.search} hint="Ctrl K" onClick={onSearch} />
       </nav>
 

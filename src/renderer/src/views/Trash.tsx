@@ -1,14 +1,18 @@
-import { Folder, List as ListIcon, RotateCcw, SquareCheck, Trash2, LayoutGrid } from 'lucide-react'
+import { FileText, Folder, List as ListIcon, RotateCcw, SquareCheck, Trash2, LayoutGrid } from 'lucide-react'
 import type { TrashItem } from '../../../core/types'
 import { api, useAction, useTrash } from '../lib/api'
 
-const ICONS: Record<TrashItem['type'], typeof Folder> = { space: LayoutGrid, folder: Folder, list: ListIcon, task: SquareCheck }
-const LABELS: Record<TrashItem['type'], string> = { space: 'Alan', folder: 'Klasör', list: 'Liste', task: 'Görev' }
+const ICONS: Record<TrashItem['type'], typeof Folder> = { space: LayoutGrid, folder: Folder, list: ListIcon, task: SquareCheck, doc: FileText }
+const LABELS: Record<TrashItem['type'], string> = { space: 'Alan', folder: 'Klasör', list: 'Liste', task: 'Görev', doc: 'Belge' }
 
 export function Trash() {
   const { data: items = [] } = useTrash()
   const run = useAction()
-  const restore = (it: TrashItem) => run(async () => { if (it.type === "task") await api.tasks.restore(it.id); else await api.trash.restore(it.type, it.id) })
+  const restore = (it: TrashItem) => run(async () => {
+      if (it.type === 'task') await api.tasks.restore(it.id)
+      else if (it.type === 'doc') await api.docs.restore(it.id)
+      else await api.trash.restore(it.type, it.id)
+    })
   return (
     <div className="mx-auto max-w-4xl px-8 py-8">
       <div className="mb-6 flex items-center justify-between">
